@@ -28,10 +28,6 @@ LogCraft — настольная программа для разбора `late
 | **Настройки и темы** | **Светлая тема** |
 | ![Настройки](docs/screenshots/settings.png) | ![Светлая тема](docs/screenshots/light-theme.png) |
 
-<p align="center">
-  <img src="docs/screenshots/mobile.png" alt="Узкое окно 390px" width="300">
-</p>
-
 > На скриншотах ИИ-ответ получен от тестового мок-провайдера (`mock-1-ok`) во время автотестов.
 
 ## Готовое приложение — без Electron и без серверов
