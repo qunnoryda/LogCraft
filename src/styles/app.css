@@ -1,0 +1,11 @@
+/* ==========================================================================
+   LogCraft — сборка стилей
+   ========================================================================== */
+
+@import './base.css';
+@import './empty.css';
+@import './analysis.css';
+@import './ai.css';
+@import './settings.css';
+@import './modals.css';
+@import './responsive.css';

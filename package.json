@@ -1,0 +1,51 @@
+{
+  "name": "logcraft",
+  "private": true,
+  "version": "1.0.0",
+  "description": "LogCraft — офлайн-анализатор логов Minecraft с ИИ-разбором по кнопке",
+  "author": "LogCraft",
+  "license": "MIT",
+  "keywords": [
+    "minecraft",
+    "log-analyzer",
+    "crash-reports",
+    "diagnostics",
+    "tauri",
+    "react",
+    "russian"
+  ],
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "start": "npm run build && tauri dev --no-watch",
+    "app": "tauri dev --no-watch",
+    "build:app": "npm run build && tauri build --no-bundle && node scripts/publish-exe.mjs",
+    "build:app:rust": "tauri build --no-bundle && node scripts/publish-exe.mjs",
+    "serve:web": "node scripts/start.mjs",
+    "server": "node server.mjs",
+    "icon": "node scripts/make-icon.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "node tests/e2e.mjs",
+    "test:app": "node tests/e2e-packaged.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "lucide-react": "^1.92.0",
+    "playwright-core": "^1.66.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

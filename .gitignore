@@ -1,0 +1,9 @@
+node_modules
+/dist
+/release
+/screenshots
+src-tauri/target
+src-tauri/gen
+tests/.artifacts
+*.local
+.DS_Store

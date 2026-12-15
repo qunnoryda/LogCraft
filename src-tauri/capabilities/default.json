@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "Основное окно LogCraft",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

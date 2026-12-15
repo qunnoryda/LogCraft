@@ -1,0 +1,22 @@
+[12:41:01] [main/INFO] LogCraft demo log — Fabric, неверная версия Java
+[12:41:02] [main/INFO] Using Java 17.0.8 (Oracle Corporation) from C:\Program Files\Java\jre-17\bin\javaw.exe
+[12:41:03] [main/INFO] (FabricLoader/GameProvider) Loading Minecraft 1.20.1 with Fabric Loader 0.15.11
+[12:41:03] [main/INFO] (FabricLoader/Mixin) SpongePowered MIXIN Config is not present, fabric is providing it.
+[12:41:03] [main/INFO] (FabricLoader/GameProvider) Loading 32 mods:
+[12:41:03] [main/INFO] (FabricLoader/GameProvider) 	- fabric-api 0.92.2+1.20.1
+[12:41:03] [main/INFO] (FabricLoader/GameProvider) 	- fabricloader 0.15.11
+[12:41:03] [main/INFO] (FabricLoader/GameProvider) 	- iris 1.7.0+mc1.20.1
+[12:41:03] [main/INFO] (FabricLoader/GameProvider) 	- lithium 0.11.2
+[12:41:03] [main/INFO] (FabricLoader/GameProvider) 	- sodium 0.5.8+mc1.20.1
+[12:41:03] [main/INFO] (FabricLoader/GameProvider) 	- modmenu 7.2.2
+[12:41:03] [main/INFO] (FabricLoader/GameProvider) 	- cloth-config 11.1.118
+[12:41:04] [main/INFO] (FabricLoader/GameProvider) Java version: 17.0.8
+[12:41:04] [main/ERROR] (Minecraft) java.lang.UnsupportedClassVersionError: net/fabricmc/api/ClientModInitializer has been compiled by a more recent version of the Java Runtime (class file version 65.0), this version of the Java Runtime only recognizes class file versions up to 61.0
+[12:41:04] [main/ERROR] (Minecraft) Failed to start Minecraft:
+[12:41:04] [main/ERROR] (Minecraft) java.lang.RuntimeException: java.lang.UnsupportedClassVersionError: net/fabricmc/api/ClientModInitializer has been compiled by a more recent version of the Java Runtime (class file version 65.0), this version of the Java Runtime only recognizes class file versions up to 61.0
+[12:41:04] [main/ERROR] (Minecraft) 	at net.fabricmc.loader.impl.game.minecraft.MinecraftGameProvider.launch(MinecraftGameProvider.java:482)
+[12:41:04] [main/ERROR] (Minecraft) 	at net.fabricmc.loader.impl.launch.knot.Knot.launch(Knot.java:72)
+[12:41:04] [main/ERROR] (Minecraft) 	at net.fabricmc.loader.impl.launch.knot.KnotClient.main(KnotClient.java:23)
+[12:41:04] [main/ERROR] (Minecraft) Caused by: java.lang.UnsupportedClassVersionError: net/fabricmc/api/ClientModInitializer has been compiled by a more recent version of the Java Runtime (class file version 65.0), this version of the Java Runtime only recognizes class file versions up to 61.0
+[12:41:04] [main/ERROR] (Minecraft) 	... 12 more
+[12:41:04] [main/INFO] (FabricLoader/GameProvider) Minecraft crashed before the game could start.

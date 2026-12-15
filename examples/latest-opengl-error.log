@@ -1,0 +1,24 @@
+[14:15:19] [main/INFO] LogCraft demo log — ванильный Minecraft 1.21.1, драйвер OpenGL
+[14:15:19] [main/INFO] Using Java 21.0.4 (Eclipse Adoptium) from C:\Program Files\Eclipse Adoptium\jdk-21.0.4.7-hotspot\bin\javaw.exe
+[14:15:20] [main/INFO] (Minecraft) Starting Minecraft 1.21.1
+[14:15:20] [main/INFO] (Minecraft) Backend library: LWJGL version 3.3.3+5
+[14:15:21] [main/INFO] (Minecraft) Setting user: Steve
+[14:15:21] [main/INFO] (Minecraft) Loaded 0 mods
+[14:15:21] [main/INFO] (Minecraft) Created: 1024x512x4 minecraft:textures/atlas/blocks.png-atlas
+[14:15:22] [Render thread/INFO] (Minecraft) Environment: Environment[sessionHost=httpx://sessionserver.mojang.com, servicesHost=httpx://api.minecraftservices.com, name=PROD]
+[14:15:22] [Render thread/INFO] (Minecraft) Narrator library for x64 successfully loaded
+[14:15:22] [Render thread/WARN] (Minecraft) OpenGL debug message: GL_DEBUG_TYPE_PERFORMANCE, id=7, severity=MEDIUM, message = "API_ID_RECOMPILE_SHADERS"
+[14:15:23] [Render thread/ERROR] (Minecraft) GLFW error 65542: WGL: The driver does not appear to support OpenGL
+[14:15:23] [Render thread/ERROR] (Minecraft) Failed to create window
+[14:15:23] [Render thread/ERROR] (Minecraft) Pixel format not accelerated
+[14:15:23] [Render thread/ERROR] (Minecraft) Couldn't set pixel format
+[14:15:23] [Render thread/ERROR] (Minecraft) java.lang.RuntimeException: Failed to create window
+[14:15:23] [Render thread/ERROR] (Minecraft) 	at com.mojang.blaze3d.systems.RenderSystem.initRenderer(RenderSystem.java:712)
+[14:15:23] [Render thread/ERROR] (Minecraft) 	at net.minecraft.client.Minecraft.runTick(Minecraft.java:1147)
+[14:15:23] [Render thread/ERROR] (Minecraft) 	at net.minecraft.client.Minecraft.run(Minecraft.java:885)
+[14:15:23] [Render thread/ERROR] (Minecraft) Caused by: org.lwjgl.LWJGLException: Pixel format not accelerated
+[14:15:23] [Render thread/ERROR] (Minecraft) 	at org.lwjgl.opengl.WindowsPeerInfo.nChoosePixelFormat(Native Method)
+[14:15:23] [Render thread/ERROR] (Minecraft) 	at org.lwjgl.opengl.WindowsDisplay.createWindow(WindowsDisplay.java:151)
+[14:15:23] [Render thread/ERROR] (Minecraft) 	... 8 more
+[14:15:24] [Render thread/INFO] (Minecraft) Stopping!
+[14:15:24] [main/ERROR] (Minecraft) Game crashed with exit code -1

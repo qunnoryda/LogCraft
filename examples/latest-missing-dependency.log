@@ -1,0 +1,38 @@
+[18:02:09] [main/INFO] LogCraft demo log — Fabric, не хватает зависимостей
+[18:02:09] [main/INFO] Using Java 17.0.11 (Eclipse Adoptium) from C:\Program Files\Eclipse Adoptium\jdk-17.0.11.9-hotspot\bin\javaw.exe
+[18:02:10] [main/INFO] (FabricLoader/GameProvider) Loading Minecraft 1.20.1 with Fabric Loader 0.15.11
+[18:02:10] [main/INFO] (FabricLoader/Mixin) SpongePowered MIXIN Config is not present, fabric is providing it.
+[18:02:10] [main/INFO] (FabricLoader/GameProvider) Loading 48 mods:
+[18:02:10] [main/INFO] (FabricLoader/GameProvider) 	- fabric-api 0.92.2+1.20.1
+[18:02:10] [main/INFO] (FabricLoader/GameProvider) 	- fabricloader 0.15.11
+[18:02:10] [main/INFO] (FabricLoader/GameProvider) 	- iris 1.7.0+mc1.20.1
+[18:02:10] [main/INFO] (FabricLoader/GameProvider) 	- sodium-extra 0.5.4+mc1.20.1
+[18:02:10] [main/INFO] (FabricLoader/GameProvider) 	- lithium 0.11.2
+[18:02:10] [main/INFO] (FabricLoader/GameProvider) 	- modmenu 7.2.2
+[18:02:10] [main/INFO] (FabricLoader/GameProvider) 	- cloth-config 11.1.118
+[18:02:11] [main/INFO] (FabricLoader/GameProvider) 	- continuity 3.0.0+1.20.1
+[18:02:11] [main/INFO] (FabricLoader/GameProvider) 	- indium 1.0.30+mc1.20.1
+[18:02:11] [main/INFO] (FabricLoader/GameProvider) 	- ferritecore 6.0.1
+[18:02:11] [main/INFO] (FabricLoader/GameProvider) 	- appleskin 2.5.1+mc1.20
+[18:02:11] [main/INFO] (FabricLoader/GameProvider) 	- roughlyenoughitems 12.0.684
+[18:02:11] [main/INFO] (FabricLoader/GameProvider) 	- architectury 9.2.14
+[18:02:11] [main/INFO] (FabricLoader/GameProvider) 	- yet_another_config_lib_v3 3.5.0+1.20.1-fabric
+[18:02:12] [main/ERROR] (FabricLoader) Mod resolution failed!
+[18:02:12] [main/ERROR] (FabricLoader) Mod 'Sodium Extra' (sodium-extra) 0.5.4+mc1.20.1 requires version 0.5.0 or later of sodium, which is missing!
+[18:02:12] [main/ERROR] (FabricLoader) Mod 'Iris' (iris) 1.7.0+mc1.20.1 requires version 0.5.2 or later of sodium, which is missing!
+[18:02:12] [main/ERROR] (FabricLoader) Mod 'Indium' (indium) 1.0.30+mc1.20.1 requires version 0.5.0 or later of sodium, which is missing!
+[18:02:12] [main/ERROR] (FabricLoader) Mod 'Reese's Sodium Options' (reeses-sodium-options) 1.7.2+mc1.20.1 requires version 0.5.0 or later of sodium, which is missing!
+[18:02:12] [main/ERROR] (FabricLoader) Mod resolution encountered an incompatible mod set!
+[18:02:12] [main/ERROR] (FabricLoader) net.fabricmc.loader.impl.FormattedException: Mod resolution encountered an incompatible mod set!
+[18:02:12] [main/ERROR] (FabricLoader) A potential solution has been determined:
+[18:02:12] [main/ERROR] (FabricLoader) 	 - Install sodium (version 0.5.8 or later).
+[18:02:12] [main/ERROR] (FabricLoader) More details:
+[18:02:12] [main/ERROR] (FabricLoader) 	 - Mod 'Sodium Extra' (sodium-extra) 0.5.4+mc1.20.1 requires version 0.5.0 or later of sodium, which is missing!
+[18:02:12] [main/ERROR] (FabricLoader) 	 - Mod 'Iris' (iris) 1.7.0+mc1.20.1 requires version 0.5.2 or later of sodium, which is missing!
+[18:02:12] [main/ERROR] (FabricLoader) 	 - Mod 'Indium' (indium) 1.0.30+mc1.20.1 requires version 0.5.0 or later of sodium, which is missing!
+[18:02:12] [main/ERROR] (FabricLoader) 	 - Mod 'Reese's Sodium Options' (reeses-sodium-options) 1.7.2+mc1.20.1 requires version 0.5.0 or later of sodium, which is missing!
+[18:02:12] [main/ERROR] (FabricLoader) 	at net.fabricmc.loader.impl.FormattedException.ofLocalized(FormattedException.java:63)
+[18:02:12] [main/ERROR] (FabricLoader) 	at net.fabricmc.loader.impl.FabricLoaderImpl.load(FabricLoaderImpl.java:196)
+[18:02:12] [main/ERROR] (FabricLoader) 	at net.fabricmc.loader.impl.launch.knot.Knot.init(Knot.java:146)
+[18:02:12] [main/ERROR] (FabricLoader) 	at net.fabricmc.loader.impl.launch.knot.Knot.launch(Knot.java:68)
+[18:02:12] [main/INFO] (FabricLoader/GameProvider) Minecraft crashed before the game could start.
