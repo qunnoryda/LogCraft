@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n';
 import { resolveTheme } from '../lib/settings';
 import type { ThemeId } from '../types';
 
@@ -8,6 +9,7 @@ interface ThemePreviewProps {
 
 /** Миниатюра интерфейса в выбранной теме. Цвета берутся из CSS-переменных через data-theme. */
 export function ThemePreview({ theme, systemDark }: ThemePreviewProps) {
+  const { t } = useI18n();
   const resolved = resolveTheme(theme, systemDark);
   return (
     <div className="theme-preview" data-theme={resolved} aria-hidden="true">
@@ -34,7 +36,7 @@ export function ThemePreview({ theme, systemDark }: ThemePreviewProps) {
           <span className="tp-tile tp-tile-accent" />
         </div>
       </div>
-      {theme === 'system' ? <span className="tp-system-badge">Авто</span> : null}
+      {theme === 'system' ? <span className="tp-system-badge">{t('common.auto')}</span> : null}
     </div>
   );
 }

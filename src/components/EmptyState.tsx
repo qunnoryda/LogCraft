@@ -11,6 +11,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { SAMPLE_LOGS, type SampleLog } from '../data/samples';
+import { useI18n, type MessageKey } from '../i18n';
 import { getRuleCount } from '../lib/analyzer';
 
 interface EmptyStateProps {
@@ -26,30 +27,41 @@ const SAMPLE_ICONS: Record<string, { icon: LucideIcon; tone: string }> = {
   opengl: { icon: Monitor, tone: 'sky' },
 };
 
+const SAMPLE_TEXT: Record<string, { title: MessageKey; subject: MessageKey }> = {
+  'java-version': { title: 'sample.java.title', subject: 'sample.java.subject' },
+  'missing-dependency': { title: 'sample.missing.title', subject: 'sample.missing.subject' },
+  'out-of-memory': { title: 'sample.memory.title', subject: 'sample.memory.subject' },
+  opengl: { title: 'sample.opengl.title', subject: 'sample.opengl.subject' },
+};
+
 export function EmptyState({ onPickFile, onOpenPaste, onExample }: EmptyStateProps) {
+  const { t, n } = useI18n();
   return (
     <div className="empty" data-testid="empty-state">
       <section className="hero" aria-labelledby="hero-title">
         <div className="hero-copy">
           <span className="eyebrow">
             <span className="eyebrow-dot" aria-hidden="true" />
-            Локальная диагностика Minecraft
+            {t('empty.eyebrow')}
           </span>
           <h1 className="hero-title" id="hero-title">
-            Найдите причину <span className="text-gradient">краша</span> за несколько секунд
+            {t('empty.titleBefore')}
+            <span className="text-gradient">{t('empty.titleGradient')}</span>
+            {t('empty.titleAfter')}
           </h1>
           <p className="hero-lead">
-            Загрузите <code className="inline-code">latest.log</code> или краш-репорт — LogCraft найдёт ключевые ошибки,
-            объяснит их простыми словами и подскажет, что делать дальше. Без интернета и регистрации.
+            {t('empty.leadBefore')}
+            <code className="inline-code">latest.log</code>
+            {t('empty.leadAfter')}
           </p>
           <div className="hero-actions">
             <button type="button" className="btn btn-primary btn-lg" onClick={onPickFile} data-testid="hero-pick-file">
               <Upload size={18} aria-hidden="true" />
-              Загрузить лог
+              {t('empty.upload')}
             </button>
             <button type="button" className="btn btn-secondary btn-lg" onClick={onOpenPaste} data-testid="hero-paste">
               <ClipboardPaste size={18} aria-hidden="true" />
-              Вставить текст
+              {t('empty.pasteText')}
             </button>
           </div>
           <ul className="hero-points">
@@ -58,7 +70,8 @@ export function EmptyState({ onPickFile, onOpenPaste, onExample }: EmptyStatePro
                 <ShieldCheck size={16} />
               </span>
               <span>
-                <strong>100% офлайн</strong> — анализ идёт в приложении
+                <strong>{t('empty.pointOfflineBold')}</strong>
+                {t('empty.pointOfflineRest')}
               </span>
             </li>
             <li className="hero-point">
@@ -66,7 +79,8 @@ export function EmptyState({ onPickFile, onOpenPaste, onExample }: EmptyStatePro
                 <Layers size={16} />
               </span>
               <span>
-                <strong>{getRuleCount()} шаблонов</strong> типичных ошибок и крашей
+                <strong>{t('empty.pointPatternsBold', { count: n(getRuleCount()) })}</strong>
+                {t('empty.pointPatternsRest')}
               </span>
             </li>
             <li className="hero-point">
@@ -74,7 +88,8 @@ export function EmptyState({ onPickFile, onOpenPaste, onExample }: EmptyStatePro
                 <Sparkles size={16} />
               </span>
               <span>
-                <strong>ИИ-разбор</strong> по кнопке, если нужен второй взгляд
+                <strong>{t('empty.pointAiBold')}</strong>
+                {t('empty.pointAiRest')}
               </span>
             </li>
           </ul>
@@ -90,7 +105,7 @@ export function EmptyState({ onPickFile, onOpenPaste, onExample }: EmptyStatePro
                 <i />
               </span>
               <span className="terminal-title">latest.log</span>
-              <span className="terminal-chip">локально</span>
+              <span className="terminal-chip">{t('empty.terminalLocal')}</span>
             </div>
             <div className="terminal-body">
               <div className="t-line">
@@ -141,17 +156,17 @@ export function EmptyState({ onPickFile, onOpenPaste, onExample }: EmptyStatePro
               <ShieldCheck size={15} />
             </span>
             <div>
-              <div className="float-title">Файл проверен</div>
-              <div className="float-sub">за 0,2 секунды · офлайн</div>
+              <div className="float-title">{t('empty.floatChecked')}</div>
+              <div className="float-sub">{t('empty.floatTime')}</div>
             </div>
           </div>
 
           <div className="float-card float-bottom">
             <span className="float-score">58</span>
             <div>
-              <div className="float-kicker">Причина найдена</div>
-              <div className="float-title">Неподходящая версия Java</div>
-              <div className="float-sub">Нужна Java 21 вместо Java 17</div>
+              <div className="float-kicker">{t('empty.floatCause')}</div>
+              <div className="float-title">{t('empty.floatCauseTitle')}</div>
+              <div className="float-sub">{t('empty.floatCauseSub')}</div>
             </div>
           </div>
         </div>
@@ -162,21 +177,22 @@ export function EmptyState({ onPickFile, onOpenPaste, onExample }: EmptyStatePro
           <Upload size={24} />
         </span>
         <span className="dropzone-copy">
-          <span className="dropzone-title">Перетащите лог сюда или выберите файл</span>
+          <span className="dropzone-title">{t('empty.dropzoneTitle')}</span>
           <span className="dropzone-text">
-            Подойдут <code className="inline-code">latest.log</code>, <code className="inline-code">crash-report.txt</code>{' '}
-            и другие текстовые логи
+            {t('empty.dropzoneBefore')}
+            <code className="inline-code">latest.log</code>, <code className="inline-code">crash-report.txt</code>
+            {t('empty.dropzoneAfter')}
           </span>
         </span>
         <span className="dropzone-side">
           <span className="dropzone-btn">
             <Upload size={16} aria-hidden="true" />
-            Выбрать файл
+            {t('empty.chooseFile')}
           </span>
           <span className="dropzone-hints">
             <span className="hint-chip">.log</span>
             <span className="hint-chip">.txt</span>
-            <span className="hint-chip">до 8 МБ</span>
+            <span className="hint-chip">{t('empty.upTo8mb')}</span>
           </span>
         </span>
       </button>
@@ -185,15 +201,16 @@ export function EmptyState({ onPickFile, onOpenPaste, onExample }: EmptyStatePro
         <div className="section-head">
           <div>
             <h2 className="section-title" id="examples-title">
-              Нет лога под рукой?
+              {t('empty.examplesTitle')}
             </h2>
-            <p className="section-sub">Посмотрите, как LogCraft разбирает четыре типичные ситуации.</p>
+            <p className="section-sub">{t('empty.examplesSub')}</p>
           </div>
         </div>
         <div className="example-grid">
           {SAMPLE_LOGS.map((sample) => {
             const meta = SAMPLE_ICONS[sample.id] ?? { icon: Layers, tone: 'amber' };
             const Icon = meta.icon;
+            const text = SAMPLE_TEXT[sample.id];
             return (
               <button
                 key={sample.id}
@@ -206,8 +223,8 @@ export function EmptyState({ onPickFile, onOpenPaste, onExample }: EmptyStatePro
                   <Icon size={20} />
                 </span>
                 <span className="example-copy">
-                  <span className="example-title">{sample.title}</span>
-                  <span className="example-subject">{sample.subject}</span>
+                  <span className="example-title">{text ? t(text.title) : sample.title}</span>
+                  <span className="example-subject">{text ? t(text.subject) : sample.subject}</span>
                 </span>
                 <span className="example-go" aria-hidden="true">
                   <ArrowRight size={17} />
@@ -220,7 +237,7 @@ export function EmptyState({ onPickFile, onOpenPaste, onExample }: EmptyStatePro
 
       <p className="empty-foot">
         <ShieldCheck size={15} aria-hidden="true" />
-        Все примеры и ваши логи обрабатываются прямо в приложении — файлы никуда не загружаются.
+        {t('empty.foot')}
       </p>
     </div>
   );

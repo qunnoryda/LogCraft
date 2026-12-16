@@ -8,6 +8,7 @@ import {
   isAiConfigured,
   isProviderConfigured,
   isValidHttpUrl,
+  isValidLanguage,
   maskApiKey,
   normalizeSettings,
   resolveTheme,
@@ -18,6 +19,7 @@ describe('настройки по умолчанию', () => {
   it('содержат все шесть провайдеров, тему и лимит контекста', () => {
     const settings = createDefaultSettings();
     expect(settings.theme).toBe('dark');
+    expect(settings.language).toBe('ru');
     expect(settings.provider).toBe('openai');
     expect(settings.aiContextChars).toBe(60_000);
     expect(Object.keys(settings.connections)).toEqual(['openai', 'openrouter', 'deepseek', 'groq', 'ollama', 'custom']);
@@ -61,11 +63,13 @@ describe('нормализация и обновление', () => {
   it('восстанавливает настройки из повреждённых или частичных данных', () => {
     const normalized = normalizeSettings({
       theme: 'light',
+      language: 'en',
       provider: 'deepseek',
       aiContextChars: 100_000,
       connections: { deepseek: { apiKey: 'sk-ds', model: 'deepseek-reasoner' } },
     });
     expect(normalized.theme).toBe('light');
+    expect(normalized.language).toBe('en');
     expect(normalized.provider).toBe('deepseek');
     expect(normalized.aiContextChars).toBe(100_000);
     expect(normalized.connections.deepseek).toEqual({
@@ -75,8 +79,13 @@ describe('нормализация и обновление', () => {
     });
     expect(normalized.connections.openai.model).toBe('gpt-4o-mini');
 
-    const invalid = normalizeSettings({ theme: 'neon', provider: 'hacker', aiContextChars: 5, connections: 'nope' });
+    const invalid = normalizeSettings({ theme: 'neon', language: 'de', provider: 'hacker', aiContextChars: 5, connections: 'nope' });
     expect(invalid.theme).toBe('dark');
+    expect(invalid.language).toBe('ru');
+    expect(isValidLanguage('ru')).toBe(true);
+    expect(isValidLanguage('zh')).toBe(true);
+    expect(isValidLanguage('de')).toBe(false);
+    expect(normalizeSettings({ language: 'zh' }).language).toBe('zh');
     expect(invalid.provider).toBe('openai');
     expect(invalid.aiContextChars).toBe(60_000);
     expect(normalizeSettings(null).theme).toBe('dark');

@@ -1,8 +1,11 @@
+import { useI18n } from '../i18n';
+
 interface LogoProps {
   compact?: boolean;
 }
 
 export function Logo({ compact = false }: LogoProps) {
+  const { t } = useI18n();
   return (
     <div className={`brand${compact ? ' brand-compact' : ''}`}>
       <span className="brand-mark" aria-hidden="true">
@@ -24,7 +27,7 @@ export function Logo({ compact = false }: LogoProps) {
       </span>
       <span className="brand-text">
         <span className="brand-name">LogCraft</span>
-        <span className="brand-tag">диагностика Minecraft</span>
+        <span className="brand-tag">{t('brand.tag')}</span>
       </span>
     </div>
   );

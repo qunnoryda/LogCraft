@@ -569,8 +569,47 @@ async function main() {
     await page.waitForSelector('[data-testid="connection-status"].is-ok');
     includes((await page.textContent('[data-testid="connection-status"]')) || '', 'Доступно моделей: 4', 'Список моделей загружен (4)');
     equal(await page.inputValue('[data-testid="model-input"]'), 'mock-1-ok', 'Пустая модель заполняется первой из списка');
-    const datalistCount = await page.locator('#models-custom option').count();
-    equal(datalistCount, 4, 'Datalist содержит 4 модели');
+
+    // Выпадающий список моделей: открытие, фильтрация, выбор и закрытие
+    await page.click('[data-testid="model-toggle"]');
+    await page.waitForSelector('[data-testid="model-dropdown"]');
+    equal(
+      await page.locator('[data-testid="model-dropdown"] [role="option"]').count(),
+      4,
+      'Выпадающий список содержит все 4 загруженные модели',
+    );
+    equal(await page.getAttribute('[data-testid="model-input"]', 'aria-expanded'), 'true', 'Поле модели сообщает о раскрытом списке');
+    await page.fill('[data-testid="model-input"]', '');
+    equal(
+      await page.locator('[data-testid="model-dropdown"] [role="option"]').count(),
+      4,
+      'Очистка поля снова показывает все модели',
+    );
+    await page.fill('[data-testid="model-input"]', 'mock-2');
+    equal(
+      await page.locator('[data-testid="model-dropdown"] [role="option"]').count(),
+      1,
+      'Ввод в поле фильтрует список моделей',
+    );
+    await page.click('[data-testid="model-option-mock-2-error"]');
+    equal(await page.inputValue('[data-testid="model-input"]'), 'mock-2-error', 'Клик по модели из списка подставляет её в поле');
+    equal(await page.getAttribute('[data-testid="model-input"]', 'aria-expanded'), 'false', 'После выбора список закрывается');
+
+    await page.click('[data-testid="model-toggle"]');
+    await page.waitForSelector('[data-testid="model-dropdown"]');
+    await page.fill('[data-testid="model-input"]', 'no-such-model');
+    includes(
+      (await page.textContent('[data-testid="model-dropdown"]')) || '',
+      'no-such-model',
+      'Если фильтр ничего не нашёл, показывается подсказка',
+    );
+    await page.keyboard.press('Escape');
+    check(await page.isVisible('[data-testid="model-dropdown"]') === false, 'Escape закрывает список моделей');
+
+    await page.fill('[data-testid="model-input"]', 'mock-3');
+    await page.waitForSelector('[data-testid="model-dropdown"]');
+    await page.click('[data-testid="model-option-mock-3-slow"]');
+    equal(await page.inputValue('[data-testid="model-input"]'), 'mock-3-slow', 'Модель выбирается из отфильтрованного списка при заполненном поле');
 
     await page.click('[data-testid="reset-settings"]');
     equal(await page.inputValue('[data-testid="model-input"]'), 'gpt-4o-mini', 'Сброс возвращает сохранённые настройки (модель OpenAI)');
@@ -732,8 +771,68 @@ async function main() {
     await page.waitForSelector('[data-testid="settings-page"]');
     check(await page.isVisible('[data-testid="pending-ai-banner"]') === false, 'Ручной уход из настроек сбрасывает ожидание ИИ');
 
-    /* ============ 11. Drag & drop ============ */
-    section('11. Drag & drop');
+    /* ============ 11. Языки интерфейса ============ */
+    section('11. Языки интерфейса: русский → английский → китайский');
+    await openClean(page);
+    await page.click('[data-testid="example-java-version"]');
+    await page.waitForSelector('[data-testid="analysis-page"]');
+    includes((await page.textContent('.detail-title')) || '', 'Неподходящая версия Java', 'Русский язык по умолчанию: правило на русском');
+    equal(await page.evaluate(() => document.documentElement.lang), 'ru', 'HTML lang по умолчанию — ru');
+
+    await page.click('[data-testid="nav-settings"]');
+    await page.waitForSelector('[data-testid="settings-page"]');
+    check(await page.isChecked('[data-testid="language-ru"]'), 'В настройках выбран русский язык');
+    includes((await page.textContent('[data-testid="settings-page"] .page-title')) || '', 'Настройки', 'Заголовок настроек на русском');
+
+    await page.click('[data-testid="language-option-en"]');
+    await page.waitForFunction(() => document.documentElement.lang === 'en');
+    equal(await page.title(), 'Settings — LogCraft', 'Заголовок вкладки переведён на английский');
+    includes((await page.textContent('[data-testid="settings-page"] .page-title')) || '', 'Settings', 'Заголовок настроек на английском');
+    includes((await page.textContent('[data-testid="save-settings"]')) || '', 'Save settings', 'Кнопка сохранения на английском');
+    check(await page.isChecked('[data-testid="language-en"]'), 'Переключатель показывает английский язык');
+    equal(
+      await page.evaluate(() => JSON.parse(localStorage.getItem('logcraft.settings.v1') || '{}').language),
+      'en',
+      'Английский язык сохраняется в настройках',
+    );
+
+    await page.click('[data-testid="nav-analysis"]');
+    await page.waitForSelector('[data-testid="analysis-page"]');
+    includes((await page.textContent('.detail-title')) || '', 'Unsupported Java version', 'Локальный разбор пересчитан на английском');
+    includes((await page.textContent('[data-testid="tab-local"]')) || '', 'Local analysis', 'Вкладки переведены на английский');
+    check((await page.locator('.issue-item').count()) >= 1, 'После смены языка проблемы сохраняются');
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-testid="empty-state"]');
+    equal(await page.evaluate(() => document.documentElement.lang), 'en', 'Английский язык сохраняется после перезагрузки');
+    includes((await page.textContent('h1')) || '', 'Find the cause of a', 'Пустое состояние на английском');
+
+    await page.click('[data-testid="nav-settings"]');
+    await page.waitForSelector('[data-testid="settings-page"]');
+    await page.click('[data-testid="language-option-zh"]');
+    await page.waitForFunction(() => document.documentElement.lang === 'zh-CN');
+    equal(await page.title(), '设置 — LogCraft', 'Заголовок вкладки переведён на китайский');
+    includes((await page.textContent('[data-testid="settings-page"] .page-title')) || '', '设置', 'Заголовок настроек на китайском');
+    includes((await page.textContent('[data-testid="save-settings"]')) || '', '保存设置', 'Кнопка сохранения на китайском');
+    check(await page.isChecked('[data-testid="language-zh"]'), 'Переключатель показывает китайский язык');
+    await shot(page, '20-settings-zh.png', { fullPage: true });
+
+    await page.click('[data-testid="nav-analysis"]');
+    await page.click('[data-testid="example-java-version"]');
+    await page.waitForSelector('[data-testid="analysis-page"]');
+    includes((await page.textContent('.detail-title')) || '', 'Java 版本不匹配', 'Локальный разбор пересчитан на китайском');
+    includes((await page.textContent('[data-testid="tab-local"]')) || '', '本地分析', 'Вкладки переведены на китайский');
+
+    await page.click('[data-testid="nav-settings"]');
+    await page.waitForSelector('[data-testid="settings-page"]');
+    await page.click('[data-testid="language-option-ru"]');
+    await page.waitForFunction(() => document.documentElement.lang === 'ru');
+    includes((await page.textContent('[data-testid="settings-page"] .page-title')) || '', 'Настройки', 'Возврат к русскому языку');
+    await page.click('[data-testid="theme-option-light"]');
+    await page.click('[data-testid="theme-option-dark"]');
+
+    /* ============ 12. Drag & drop ============ */
+    section('12. Drag & drop');
     await page.click('[data-testid="nav-analysis"]');
     await page.waitForSelector('[data-testid="analysis-page"]');
     const dataTransfer = await page.evaluateHandle((text) => {
@@ -750,8 +849,8 @@ async function main() {
     check(await page.isVisible('.drop-overlay') === false, 'После drop оверлей исчезает');
     includes((await page.textContent('[data-testid="issue-detail"]')) || '', 'Java', 'Перетащенный лог проанализирован автоматически');
 
-    /* ============ 12. Мобильный вид ============ */
-    section('12. Мобильный вид 390×844');
+    /* ============ 13. Мобильный вид ============ */
+    section('13. Мобильный вид 390×844');
     const mobileContext = await browser.newContext({
       viewport: { width: 390, height: 844 },
       deviceScaleFactor: 2,
@@ -804,8 +903,8 @@ async function main() {
     check(await noOverflow(narrow), '320px: настройки без горизонтальной прокрутки');
     await narrowContext.close();
 
-    /* ============ 13. Логи консоли ============ */
-    section('13. Чистота консоли и сети');
+    /* ============ 14. Логи консоли ============ */
+    section('14. Чистота консоли и сети');
     const realErrors = consoleErrors.filter((e) => !/Failed to load resource: the server responded with a status of (400|401|402|403|404|422|429|5\d\d)/.test(e));
     check(realErrors.length === 0, 'В консоли нет неожиданных ошибок', realErrors.slice(0, 5).join(' | '));
     check(pageErrors.length === 0, 'Нет необработанных исключений на странице', pageErrors.slice(0, 5).join(' | '));

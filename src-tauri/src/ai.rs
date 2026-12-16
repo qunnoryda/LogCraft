@@ -47,6 +47,47 @@ impl ProxyError {
     }
 }
 
+/// Язык сообщений об ошибках (ru — по умолчанию, en, zh).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Lang {
+    Ru,
+    En,
+    Zh,
+}
+
+impl Lang {
+    fn parse(value: Option<&str>) -> Self {
+        match value {
+            Some("en") => Lang::En,
+            Some("zh") => Lang::Zh,
+            _ => Lang::Ru,
+        }
+    }
+
+    fn pick(self, ru: &'static str, en: &'static str, zh: &'static str) -> &'static str {
+        match self {
+            Lang::Ru => ru,
+            Lang::En => en,
+            Lang::Zh => zh,
+        }
+    }
+}
+
+/// Подставляет значения {name} в шаблон сообщения на выбранном языке.
+fn render(
+    lang: Lang,
+    ru: &'static str,
+    en: &'static str,
+    zh: &'static str,
+    params: &[(&str, &str)],
+) -> String {
+    let mut text = lang.pick(ru, en, zh).to_string();
+    for (name, value) in params {
+        text = text.replace(&format!("{{{name}}}"), value);
+    }
+    text
+}
+
 #[derive(Debug, Serialize)]
 pub struct ModelsResponse {
     ok: bool,
@@ -74,6 +115,8 @@ pub struct ChatPayload {
     model: Option<String>,
     #[serde(default)]
     messages: Option<Vec<ChatMessage>>,
+    #[serde(default)]
+    lang: Option<String>,
 }
 
 struct ValidChat {
@@ -81,6 +124,7 @@ struct ValidChat {
     api_key: String,
     model: String,
     messages: Vec<ChatMessage>,
+    lang: Lang,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -104,28 +148,55 @@ fn truncate_chars(text: &str, max_chars: usize) -> String {
     out
 }
 
-fn normalize_base_url(input: Option<&str>) -> Result<String, ProxyError> {
+fn normalize_base_url(input: Option<&str>, lang: Lang) -> Result<String, ProxyError> {
     let raw_input = input.unwrap_or("").trim();
     if raw_input.is_empty() {
-        return Err(ProxyError::new(400, "Укажите URL API в настройках ИИ."));
+        return Err(ProxyError::new(
+            400,
+            render(
+                lang,
+                "Укажите URL API в настройках ИИ.",
+                "Enter the API URL in the AI settings.",
+                "请在 AI 设置中填写 API 地址。",
+                &[],
+            ),
+        ));
     }
     let mut raw = raw_input.trim_end_matches('/').to_string();
     let parsed = reqwest::Url::parse(&raw).map_err(|_| {
         ProxyError::new(
             400,
-            "Некорректный URL API. Пример: https://api.openai.com/v1",
+            render(
+                lang,
+                "Некорректный URL API. Пример: https://api.openai.com/v1",
+                "Invalid API URL. Example: https://api.openai.com/v1",
+                "API 地址无效。示例：https://api.openai.com/v1",
+                &[],
+            ),
         )
     })?;
     if parsed.scheme() != "http" && parsed.scheme() != "https" {
         return Err(ProxyError::new(
             400,
-            "URL API должен начинаться с http:// или https://.",
+            render(
+                lang,
+                "URL API должен начинаться с http:// или https://.",
+                "The API URL must start with http:// or https://.",
+                "API 地址必须以 http:// 或 https:// 开头。",
+                &[],
+            ),
         ));
     }
     if !parsed.username().is_empty() || parsed.password().is_some() {
         return Err(ProxyError::new(
             400,
-            "Не указывайте логин и пароль в URL API — используйте поле для ключа.",
+            render(
+                lang,
+                "Не указывайте логин и пароль в URL API — используйте поле для ключа.",
+                "Do not put a username and password in the API URL — use the key field instead.",
+                "请不要在 API 地址中包含用户名和密码——请使用密钥输入框。",
+                &[],
+            ),
         ));
     }
 
@@ -148,16 +219,16 @@ fn normalize_base_url(input: Option<&str>) -> Result<String, ProxyError> {
     Ok(raw)
 }
 
-fn host_label(base_url: &str) -> String {
+fn host_label(base_url: &str, lang: Lang) -> String {
     match reqwest::Url::parse(base_url) {
         Ok(url) => match url.host_str() {
             Some(host) => match url.port() {
                 Some(port) => format!("{host}:{port}"),
                 None => host.to_string(),
             },
-            None => "провайдер".to_string(),
+            None => lang.pick("провайдер", "provider", "提供商").to_string(),
         },
-        Err(_) => "провайдер".to_string(),
+        Err(_) => lang.pick("провайдер", "provider", "提供商").to_string(),
     }
 }
 
@@ -203,31 +274,95 @@ fn extract_upstream_detail(raw_body: &str) -> String {
     truncate_chars(&collapsed, 220)
 }
 
-fn friendly_provider_error(status: u16, raw_body: &str, hostname: &str) -> String {
+fn friendly_provider_error(status: u16, raw_body: &str, hostname: &str, lang: Lang) -> String {
     let detail = extract_upstream_detail(raw_body);
     let base = match status {
-        400 => "Провайдер отклонил запрос. Проверьте название модели и URL API.".to_string(),
-        401 => "Неверный API-ключ. Проверьте ключ в настройках ИИ.".to_string(),
-        402 => "Закончились средства на балансе API-провайдера.".to_string(),
-        403 => "Доступ запрещён. Возможно, ключ не имеет прав на эту модель или регион ограничен.".to_string(),
-        404 => "Модель или URL API не найдены. Проверьте название модели и адрес в настройках.".to_string(),
-        422 => "Провайдер не принял параметры запроса. Проверьте название модели.".to_string(),
-        429 => "Слишком много запросов или закончилась квота. Подождите немного и попробуйте снова.".to_string(),
-        500..=599 => format!("Сервер ИИ временно недоступен (HTTP {status}). Попробуйте ещё раз чуть позже."),
-        _ => format!("Провайдер вернул ошибку HTTP {status}."),
+        400 => render(
+            lang,
+            "Провайдер отклонил запрос. Проверьте название модели и URL API.",
+            "The provider rejected the request. Check the model name and API URL.",
+            "提供商拒绝了请求。请检查模型名称和 API 地址。",
+            &[],
+        ),
+        401 => render(
+            lang,
+            "Неверный API-ключ. Проверьте ключ в настройках ИИ.",
+            "Invalid API key. Check the key in the AI settings.",
+            "API 密钥无效。请在 AI 设置中检查密钥。",
+            &[],
+        ),
+        402 => render(
+            lang,
+            "Закончились средства на балансе API-провайдера.",
+            "The API provider account is out of funds.",
+            "API 提供商账户余额不足。",
+            &[],
+        ),
+        403 => render(
+            lang,
+            "Доступ запрещён. Возможно, ключ не имеет прав на эту модель или регион ограничен.",
+            "Access denied. The key may not have access to this model, or the region is restricted.",
+            "访问被拒绝。密钥可能无权使用该模型，或所在地区受限。",
+            &[],
+        ),
+        404 => render(
+            lang,
+            "Модель или URL API не найдены. Проверьте название модели и адрес в настройках.",
+            "Model or API URL not found. Check the model name and URL in the settings.",
+            "未找到模型或 API 地址。请在设置中检查模型名称和地址。",
+            &[],
+        ),
+        422 => render(
+            lang,
+            "Провайдер не принял параметры запроса. Проверьте название модели.",
+            "The provider did not accept the request parameters. Check the model name.",
+            "提供商不接受请求参数。请检查模型名称。",
+            &[],
+        ),
+        429 => render(
+            lang,
+            "Слишком много запросов или закончилась квота. Подождите немного и попробуйте снова.",
+            "Too many requests or the quota is exhausted. Wait a bit and try again.",
+            "请求过多或配额已用完。请稍等片刻后重试。",
+            &[],
+        ),
+        500..=599 => render(
+            lang,
+            "Сервер ИИ временно недоступен (HTTP {status}). Попробуйте ещё раз чуть позже.",
+            "The AI server is temporarily unavailable (HTTP {status}). Try again a bit later.",
+            "AI 服务器暂时不可用（HTTP {status}）。请稍后再试。",
+            &[("status", &status.to_string())],
+        ),
+        _ => render(
+            lang,
+            "Провайдер вернул ошибку HTTP {status}.",
+            "The provider returned HTTP error {status}.",
+            "提供商返回了 HTTP 错误 {status}。",
+            &[("status", &status.to_string())],
+        ),
     };
     let combined = if detail.is_empty() {
         base
     } else {
-        format!("{base} Ответ {hostname}: {detail}")
+        render(
+            lang,
+            "{base} Ответ {hostname}: {detail}",
+            "{base} Response from {hostname}: {detail}",
+            "{base} {hostname} 的响应：{detail}",
+            &[("base", &base), ("hostname", hostname), ("detail", &detail)],
+        )
     };
     truncate_chars(&combined, 700)
 }
 
-fn network_error_message(error: &reqwest::Error, hostname: &str, timed_out: bool) -> String {
+fn network_error_message(error: &reqwest::Error, hostname: &str, timed_out: bool, lang: Lang) -> String {
     if timed_out {
-        return format!(
-            "Превышено время ожидания ответа от {hostname}. Проверьте интернет-соединение и повторите попытку."
+        return render(
+            lang,
+            "Превышено время ожидания ответа от {hostname}. Проверьте интернет-соединение и повторите попытку.",
+            "Timed out waiting for a response from {hostname}. Check your internet connection and try again.",
+            "等待 {hostname} 响应超时。请检查网络连接后重试。",
+            &[("hostname", hostname)],
         );
     }
 
@@ -245,8 +380,12 @@ fn network_error_message(error: &reqwest::Error, hostname: &str, timed_out: bool
         || debug.contains("name or service not known")
         || debug.contains("no such host")
     {
-        return format!(
-            "Не удалось найти сервер {hostname}. Проверьте URL API и подключение к интернету."
+        return render(
+            lang,
+            "Не удалось найти сервер {hostname}. Проверьте URL API и подключение к интернету.",
+            "Could not find the server {hostname}. Check the API URL and your internet connection.",
+            "找不到服务器 {hostname}。请检查 API 地址和网络连接。",
+            &[("hostname", hostname)],
         );
     }
     if debug.contains("connection refused")
@@ -254,8 +393,12 @@ fn network_error_message(error: &reqwest::Error, hostname: &str, timed_out: bool
         || debug.contains("actively refused")
         || debug.contains("tcp connect error")
     {
-        return format!(
-            "Не удалось подключиться к {hostname}: соединение отклонено. Если это локальный сервер (например, Ollama), убедитесь, что он запущен."
+        return render(
+            lang,
+            "Не удалось подключиться к {hostname}: соединение отклонено. Если это локальный сервер (например, Ollama), убедитесь, что он запущен.",
+            "Could not connect to {hostname}: connection refused. If this is a local server (such as Ollama), make sure it is running.",
+            "无法连接到 {hostname}：连接被拒绝。如果这是本地服务器（例如 Ollama），请确认它正在运行。",
+            &[("hostname", hostname)],
         );
     }
     if debug.contains("certificate")
@@ -264,16 +407,24 @@ fn network_error_message(error: &reqwest::Error, hostname: &str, timed_out: bool
         || debug.contains("unknown issuer")
         || debug.contains("cert")
     {
-        return format!(
-            "Не удалось проверить SSL-сертификат {hostname}. Проверьте системное время или используйте корректный https-адрес."
+        return render(
+            lang,
+            "Не удалось проверить SSL-сертификат {hostname}. Проверьте системное время или используйте корректный https-адрес.",
+            "Could not verify the SSL certificate for {hostname}. Check the system time or use a valid https address.",
+            "无法验证 {hostname} 的 SSL 证书。请检查系统时间或使用有效的 https 地址。",
+            &[("hostname", hostname)],
         );
     }
-    format!(
-        "Не удалось подключиться к {hostname}. Проверьте интернет-соединение, URL API и повторите попытку."
+    render(
+        lang,
+        "Не удалось подключиться к {hostname}. Проверьте интернет-соединение, URL API и повторите попытку.",
+        "Could not connect to {hostname}. Check your internet connection, the API URL and try again.",
+        "无法连接到 {hostname}。请检查网络连接和 API 地址后重试。",
+        &[("hostname", hostname)],
     )
 }
 
-fn build_client() -> Result<reqwest::Client, ProxyError> {
+fn build_client(lang: Lang) -> Result<reqwest::Client, ProxyError> {
     reqwest::Client::builder()
         .user_agent("LogCraft/1.0")
         .connect_timeout(CONNECT_TIMEOUT)
@@ -281,9 +432,12 @@ fn build_client() -> Result<reqwest::Client, ProxyError> {
         .map_err(|error| {
             ProxyError::new(
                 502,
-                format!(
-                    "Не удалось подготовить сетевой запрос: {}",
-                    truncate_chars(&error.to_string(), 160)
+                render(
+                    lang,
+                    "Не удалось подготовить сетевой запрос: {detail}",
+                    "Could not prepare the network request: {detail}",
+                    "无法准备网络请求：{detail}",
+                    &[("detail", &truncate_chars(&error.to_string(), 160))],
                 ),
             )
         })
@@ -315,8 +469,18 @@ fn apply_auth(
 /* ------------------------------------------------------------------ */
 
 #[tauri::command(rename_all = "snake_case")]
-pub async fn ai_models(base_url: Option<String>, api_key: Option<String>) -> ModelsResponse {
-    match fetch_models(base_url.as_deref(), api_key.as_deref().unwrap_or("")).await {
+pub async fn ai_models(
+    base_url: Option<String>,
+    api_key: Option<String>,
+    lang: Option<String>,
+) -> ModelsResponse {
+    match fetch_models(
+        base_url.as_deref(),
+        api_key.as_deref().unwrap_or(""),
+        Lang::parse(lang.as_deref()),
+    )
+    .await
+    {
         Ok(models) => ModelsResponse {
             ok: true,
             models,
@@ -332,28 +496,34 @@ pub async fn ai_models(base_url: Option<String>, api_key: Option<String>) -> Mod
     }
 }
 
-async fn fetch_models(raw_base_url: Option<&str>, raw_api_key: &str) -> Result<Vec<String>, ProxyError> {
-    let base_url = normalize_base_url(raw_base_url)?;
+async fn fetch_models(
+    raw_base_url: Option<&str>,
+    raw_api_key: &str,
+    lang: Lang,
+) -> Result<Vec<String>, ProxyError> {
+    let base_url = normalize_base_url(raw_base_url, lang)?;
     let api_key = raw_api_key.trim();
-    let hostname = host_label(&base_url);
-    let client = build_client()?;
+    let hostname = host_label(&base_url, lang);
+    let client = build_client(lang)?;
+    let timeout_message = || {
+        render(
+            lang,
+            "Превышено время ожидания ответа от {hostname}. Проверьте интернет-соединение и повторите попытку.",
+            "Timed out waiting for a response from {hostname}. Check your internet connection and try again.",
+            "等待 {hostname} 响应超时。请检查网络连接后重试。",
+            &[("hostname", &hostname)],
+        )
+    };
 
     let request = apply_auth(client.get(format!("{base_url}/models")), api_key, &base_url)
         .header(reqwest::header::ACCEPT, "application/json");
 
     let response = match tokio::time::timeout(MODELS_TIMEOUT, request.send()).await {
-        Err(_) => {
-            return Err(ProxyError::new(
-                504,
-                format!(
-                    "Превышено время ожидания ответа от {hostname}. Проверьте интернет-соединение и повторите попытку."
-                ),
-            ))
-        }
+        Err(_) => return Err(ProxyError::new(504, timeout_message())),
         Ok(Err(error)) => {
             return Err(ProxyError::new(
                 502,
-                network_error_message(&error, &hostname, false),
+                network_error_message(&error, &hostname, false, lang),
             ))
         }
         Ok(Ok(response)) => response,
@@ -361,18 +531,11 @@ async fn fetch_models(raw_base_url: Option<&str>, raw_api_key: &str) -> Result<V
 
     let status = response.status();
     let text = match tokio::time::timeout(MODELS_TIMEOUT, response.text()).await {
-        Err(_) => {
-            return Err(ProxyError::new(
-                504,
-                format!(
-                    "Превышено время ожидания ответа от {hostname}. Проверьте интернет-соединение и повторите попытку."
-                ),
-            ))
-        }
+        Err(_) => return Err(ProxyError::new(504, timeout_message())),
         Ok(Err(error)) => {
             return Err(ProxyError::new(
                 502,
-                network_error_message(&error, &hostname, false),
+                network_error_message(&error, &hostname, false, lang),
             ))
         }
         Ok(Ok(text)) => text,
@@ -380,10 +543,14 @@ async fn fetch_models(raw_base_url: Option<&str>, raw_api_key: &str) -> Result<V
 
     if !status.is_success() {
         let code = status.as_u16();
-        let mut message = friendly_provider_error(code, &text, &hostname);
+        let mut message = friendly_provider_error(code, &text, &hostname, lang);
         if code == 404 {
-            message = format!(
-                "Провайдер {hostname} не поддерживает получение списка моделей через /models. Вы можете ввести название модели вручную."
+            message = render(
+                lang,
+                "Провайдер {hostname} не поддерживает получение списка моделей через /models. Вы можете ввести название модели вручную.",
+                "The provider {hostname} does not support fetching the model list via /models. You can enter the model name manually.",
+                "提供商 {hostname} 不支持通过 /models 获取模型列表。您可以手动输入模型名称。",
+                &[("hostname", &hostname)],
             );
         }
         return Err(ProxyError::new(code, message));
@@ -392,7 +559,13 @@ async fn fetch_models(raw_base_url: Option<&str>, raw_api_key: &str) -> Result<V
     let data: Value = serde_json::from_str(&text).map_err(|_| {
         ProxyError::new(
             502,
-            format!("Провайдер {hostname} вернул неожиданный ответ вместо списка моделей."),
+            render(
+                lang,
+                "Провайдер {hostname} вернул неожиданный ответ вместо списка моделей.",
+                "The provider {hostname} returned an unexpected response instead of a model list.",
+                "提供商 {hostname} 返回了意外的响应，而非模型列表。",
+                &[("hostname", &hostname)],
+            ),
         )
     })?;
 
@@ -517,13 +690,17 @@ fn error_text_from_value(error: &Value, fallback: &str) -> String {
     }
 }
 
-fn extract_delta_from_chunk(json: &Value) -> Result<(String, bool), String> {
+fn extract_delta_from_chunk(json: &Value, lang: Lang) -> Result<(String, bool), String> {
     if let Some(error) = json.get("error") {
         if !error.is_null() {
-            return Err(error_text_from_value(
-                error,
+            let fallback = render(
+                lang,
                 "Провайдер вернул ошибку во время генерации.",
-            ));
+                "The provider returned an error during generation.",
+                "提供商在生成过程中返回了错误。",
+                &[],
+            );
+            return Err(error_text_from_value(error, &fallback));
         }
     }
     let Some(choice) = json
@@ -562,10 +739,17 @@ fn extract_delta_from_chunk(json: &Value) -> Result<(String, bool), String> {
     Ok((text, done))
 }
 
-fn extract_message_from_json(json: &Value) -> Result<String, String> {
+fn extract_message_from_json(json: &Value, lang: Lang) -> Result<String, String> {
     if let Some(error) = json.get("error") {
         if !error.is_null() {
-            return Err(error_text_from_value(error, "Провайдер вернул ошибку."));
+            let fallback = render(
+                lang,
+                "Провайдер вернул ошибку.",
+                "The provider returned an error.",
+                "提供商返回了错误。",
+                &[],
+            );
+            return Err(error_text_from_value(error, &fallback));
         }
     }
     let Some(choice) = json
@@ -591,7 +775,8 @@ fn extract_message_from_json(json: &Value) -> Result<String, String> {
 }
 
 fn validate_chat_payload(payload: ChatPayload) -> Result<ValidChat, ProxyError> {
-    let base_url = normalize_base_url(payload.base_url.as_deref())?;
+    let lang = Lang::parse(payload.lang.as_deref());
+    let base_url = normalize_base_url(payload.base_url.as_deref(), lang)?;
     let api_key = payload
         .api_key
         .unwrap_or_default()
@@ -599,15 +784,42 @@ fn validate_chat_payload(payload: ChatPayload) -> Result<ValidChat, ProxyError> 
         .to_string();
     let model = payload.model.unwrap_or_default().trim().to_string();
     if model.is_empty() {
-        return Err(ProxyError::new(400, "Укажите название модели в настройках ИИ."));
+        return Err(ProxyError::new(
+            400,
+            render(
+                lang,
+                "Укажите название модели в настройках ИИ.",
+                "Enter the model name in the AI settings.",
+                "请在 AI 设置中填写模型名称。",
+                &[],
+            ),
+        ));
     }
     let messages = payload.messages.unwrap_or_default();
     if messages.is_empty() {
-        return Err(ProxyError::new(400, "В запросе нет сообщений для ИИ."));
+        return Err(ProxyError::new(
+            400,
+            render(
+                lang,
+                "В запросе нет сообщений для ИИ.",
+                "The request contains no messages for the AI.",
+                "请求中没有发送给 AI 的消息。",
+                &[],
+            ),
+        ));
     }
     for message in &messages {
         if !matches!(message.role.as_str(), "system" | "user" | "assistant") {
-            return Err(ProxyError::new(400, "Некорректный формат сообщений для ИИ."));
+            return Err(ProxyError::new(
+                400,
+                render(
+                    lang,
+                    "Некорректный формат сообщений для ИИ.",
+                    "Invalid message format for the AI.",
+                    "发送给 AI 的消息格式无效。",
+                    &[],
+                ),
+            ));
         }
     }
     Ok(ValidChat {
@@ -615,6 +827,7 @@ fn validate_chat_payload(payload: ChatPayload) -> Result<ValidChat, ProxyError> 
         api_key,
         model,
         messages,
+        lang,
     })
 }
 
@@ -662,6 +875,7 @@ fn send_delta(channel: &Channel<ChatEvent>, text: &str) {
 fn process_sse_event(
     raw_event: &str,
     hostname: &str,
+    lang: Lang,
     channel: &Channel<ChatEvent>,
     finished: &mut bool,
     stream_error: &mut Option<String>,
@@ -689,14 +903,20 @@ fn process_sse_event(
     let Ok(json) = serde_json::from_str::<Value>(&raw) else {
         return;
     };
-    match extract_delta_from_chunk(&json) {
+    match extract_delta_from_chunk(&json, lang) {
         Ok((text, _done)) => {
             if !text.is_empty() {
                 send_delta(channel, &text);
             }
         }
         Err(message) => {
-            *stream_error = Some(format!("Провайдер {hostname} прервал генерацию: {message}"));
+            *stream_error = Some(render(
+                lang,
+                "Провайдер {hostname} прервал генерацию: {message}",
+                "The provider {hostname} interrupted generation: {message}",
+                "提供商 {hostname} 中断了生成：{message}",
+                &[("hostname", hostname), ("message", &message)],
+            ));
             *finished = true;
         }
     }
@@ -722,9 +942,10 @@ async fn run_chat(
     token: &CancellationToken,
 ) -> Result<(), ProxyError> {
     let valid = validate_chat_payload(payload)?;
-    let hostname = host_label(&valid.base_url);
+    let lang = valid.lang;
+    let hostname = host_label(&valid.base_url, lang);
     let target_url = format!("{}/chat/completions", valid.base_url);
-    let client = build_client()?;
+    let client = build_client(lang)?;
 
     let body = json!({
         "model": valid.model,
@@ -742,11 +963,20 @@ async fn run_chat(
                 Err(_) => {
                     return Err(ProxyError::new(
                         504,
-                        format!("Превышено время ожидания ответа от {hostname}. Проверьте интернет-соединение и повторите попытку."),
+                        render(
+                            lang,
+                            "Превышено время ожидания ответа от {hostname}. Проверьте интернет-соединение и повторите попытку.",
+                            "Timed out waiting for a response from {hostname}. Check your internet connection and try again.",
+                            "等待 {hostname} 响应超时。请检查网络连接后重试。",
+                            &[("hostname", &hostname)],
+                        ),
                     ));
                 }
                 Ok(Err(error)) => {
-                    return Err(ProxyError::new(502, network_error_message(&error, &hostname, false)));
+                    return Err(ProxyError::new(
+                        502,
+                        network_error_message(&error, &hostname, false, lang),
+                    ));
                 }
                 Ok(Ok(response)) => response,
             }
@@ -763,7 +993,7 @@ async fn run_chat(
         }
         return Err(ProxyError::new(
             status.as_u16(),
-            friendly_provider_error(status.as_u16(), &raw, &hostname),
+            friendly_provider_error(status.as_u16(), &raw, &hostname, lang),
         ));
     }
 
@@ -784,7 +1014,13 @@ async fn run_chat(
                 }
                 return Err(ProxyError::new(
                     502,
-                    format!("Не удалось прочитать ответ {hostname}."),
+                    render(
+                        lang,
+                        "Не удалось прочитать ответ {hostname}.",
+                        "Could not read the response from {hostname}.",
+                        "无法读取 {hostname} 的响应。",
+                        &[("hostname", &hostname)],
+                    ),
                 ));
             }
         };
@@ -793,13 +1029,17 @@ async fn run_chat(
             Err(_) => {
                 return Err(ProxyError::new(
                     502,
-                    format!(
-                        "Провайдер {hostname} вернул неожиданный ответ. Попробуйте другую модель или проверьте URL API."
+                    render(
+                        lang,
+                        "Провайдер {hostname} вернул неожиданный ответ. Попробуйте другую модель или проверьте URL API.",
+                        "The provider {hostname} returned an unexpected response. Try another model or check the API URL.",
+                        "提供商 {hostname} 返回了意外的响应。请尝试其他模型或检查 API 地址。",
+                        &[("hostname", &hostname)],
                     ),
                 ))
             }
         };
-        match extract_message_from_json(&json) {
+        match extract_message_from_json(&json, lang) {
             Ok(content) => {
                 send_delta(channel, &content);
                 let _ = channel.send(ChatEvent::Done);
@@ -807,7 +1047,13 @@ async fn run_chat(
             }
             Err(message) => Err(ProxyError::new(
                 502,
-                format!("Провайдер {hostname} вернул ошибку: {message}"),
+                render(
+                    lang,
+                    "Провайдер {hostname} вернул ошибку: {message}",
+                    "The provider {hostname} returned an error: {message}",
+                    "提供商 {hostname} 返回了错误：{message}",
+                    &[("hostname", &hostname), ("message", &message)],
+                ),
             )),
         }
     } else {
@@ -829,8 +1075,12 @@ async fn run_chat(
                     if token.is_cancelled() {
                         return Ok(());
                     }
-                    stream_error = Some(format!(
-                        "Соединение с {hostname} прервалось во время ответа. Попробуйте ещё раз."
+                    stream_error = Some(render(
+                        lang,
+                        "Соединение с {hostname} прервалось во время ответа. Попробуйте ещё раз.",
+                        "The connection to {hostname} was interrupted during the response. Try again.",
+                        "与 {hostname} 的连接在响应过程中中断。请重试。",
+                        &[("hostname", &hostname)],
                     ));
                     break;
                 }
@@ -847,6 +1097,7 @@ async fn run_chat(
                 process_sse_event(
                     &raw_event,
                     &hostname,
+                    lang,
                     channel,
                     &mut finished,
                     &mut stream_error,
@@ -862,6 +1113,7 @@ async fn run_chat(
             process_sse_event(
                 &remainder,
                 &hostname,
+                lang,
                 channel,
                 &mut finished,
                 &mut stream_error,

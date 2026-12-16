@@ -3,8 +3,9 @@
    ========================================================================== */
 
 :root {
-  --font-sans: 'Manrope Variable', 'Manrope', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+  --font-sans: 'Manrope Variable', 'Manrope', 'Segoe UI', system-ui, -apple-system, 'Microsoft YaHei', 'PingFang SC',
+    'Noto Sans SC', sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', 'Cascadia Code', Consolas, 'Microsoft YaHei', monospace;
 
   --radius-sm: 10px;
   --radius-md: 14px;

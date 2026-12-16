@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { useI18n } from '../i18n';
 
 interface ModalProps {
   title: ReactNode;
@@ -17,6 +18,7 @@ const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export function Modal({ title, subtitle, onClose, children, footer, size = 'md', className = '', testId }: ModalProps) {
+  const { t } = useI18n();
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const onCloseRef = useRef(onClose);
@@ -95,7 +97,7 @@ export function Modal({ title, subtitle, onClose, children, footer, size = 'md',
             </h2>
             {subtitle ? <p className="modal-sub">{subtitle}</p> : null}
           </div>
-          <button type="button" className="icon-btn modal-close" onClick={onClose} aria-label="Закрыть окно">
+          <button type="button" className="icon-btn modal-close" onClick={onClose} aria-label={t('common.close')}>
             <X size={18} aria-hidden="true" />
           </button>
         </div>

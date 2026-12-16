@@ -1,6 +1,6 @@
 import { ChevronRight, ListChecks } from 'lucide-react';
-import { CATEGORY_LABELS, SEVERITY_LABELS } from '../data/rules';
-import { formatNumber, pluralize } from '../lib/format';
+import { useI18n } from '../i18n';
+import { categoryLabel, severityLabel } from '../i18n/labels';
 import type { Issue } from '../types';
 
 interface IssueListProps {
@@ -10,14 +10,15 @@ interface IssueListProps {
 }
 
 export function IssueList({ issues, selectedId, onSelect }: IssueListProps) {
+  const { t, lang, n, plural } = useI18n();
   return (
     <section className="issues-card card" aria-labelledby="issues-title">
       <div className="panel-head">
         <h2 className="panel-title" id="issues-title">
           <ListChecks size={18} aria-hidden="true" />
-          Найденные проблемы
+          {t('issueList.title')}
         </h2>
-        <span className="panel-count">{issues.length}</span>
+        <span className="panel-count">{n(issues.length)}</span>
       </div>
 
       <div className="issue-list" role="list">
@@ -40,17 +41,17 @@ export function IssueList({ issues, selectedId, onSelect }: IssueListProps) {
                   <ChevronRight size={16} aria-hidden="true" className="issue-chevron" />
                 </span>
                 <span className="issue-meta">
-                  <span className={`sev-text is-${issue.severity}`}>{SEVERITY_LABELS[issue.severity]}</span>
+                  <span className={`sev-text is-${issue.severity}`}>{severityLabel(lang, issue.severity)}</span>
                   <span className="meta-sep" aria-hidden="true">
                     ·
                   </span>
-                  <span>{CATEGORY_LABELS[issue.category]}</span>
+                  <span>{categoryLabel(lang, issue.category)}</span>
                   {firstLine !== undefined ? (
                     <>
                       <span className="meta-sep" aria-hidden="true">
                         ·
                       </span>
-                      <span className="mono">строка {formatNumber(firstLine)}</span>
+                      <span className="mono">{t('issueList.line', { line: n(firstLine) })}</span>
                     </>
                   ) : null}
                 </span>
@@ -61,8 +62,8 @@ export function IssueList({ issues, selectedId, onSelect }: IssueListProps) {
       </div>
 
       <div className="issues-note">
-        Выберите проблему, чтобы увидеть объяснение, улики и план исправления.
-        {issues.length > 1 ? ` Всего ${pluralize(issues.length, ['проблема', 'проблемы', 'проблем'])}.` : ''}
+        {t('issueList.note')}
+        {issues.length > 1 ? t('issueList.total', { count: plural(issues.length, 'noun.problem') }) : ''}
       </div>
     </section>
   );

@@ -193,6 +193,10 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .language-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -520,7 +524,8 @@
   }
 
   .provider-grid,
-  .context-grid {
+  .context-grid,
+  .language-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 

@@ -1,6 +1,7 @@
 import { PROVIDERS, getProvider } from '../data/providers';
 import type {
   ConnectionSettings,
+  Language,
   ProviderId,
   ResolvedTheme,
   Settings,
@@ -10,19 +11,40 @@ import type {
 export const SETTINGS_STORAGE_KEY = 'logcraft.settings.v1';
 export const THEME_STORAGE_KEY = 'logcraft.theme.v1';
 
-export const AI_CONTEXT_OPTIONS = [
-  { value: 20_000, label: '20 тыс. символов', hint: 'Экономно' },
-  { value: 40_000, label: '40 тыс. символов', hint: 'Баланс' },
-  { value: 60_000, label: '60 тыс. символов', hint: 'Рекомендуется' },
-  { value: 100_000, label: '100 тыс. символов', hint: 'Максимум контекста' },
-] as const;
+import type { MessageKey } from '../i18n/messages';
 
-export const THEME_OPTIONS: Array<{ id: ThemeId; name: string; subtitle: string; description: string }> = [
-  { id: 'dark', name: 'Обсидиан', subtitle: 'Тёмная', description: 'Глубокий графит и мятный акцент — тема по умолчанию.' },
-  { id: 'light', name: 'Дневной свет', subtitle: 'Светлая', description: 'Тёплый светлый фон и высокий контраст для работы днём.' },
-  { id: 'midnight', name: 'Полночь', subtitle: 'Ночная', description: 'Тёмно-синие оттенки и лавандовый акцент для поздних запусков.' },
-  { id: 'system', name: 'Как в системе', subtitle: 'Автоматически', description: 'Переключается между светлой и тёмной темой вместе с Windows.' },
+export interface ContextOption {
+  value: number;
+  labelKey: MessageKey;
+  hintKey: MessageKey;
+}
+
+export const AI_CONTEXT_OPTIONS: readonly ContextOption[] = [
+  { value: 20_000, labelKey: 'context.20000.label', hintKey: 'context.20000.hint' },
+  { value: 40_000, labelKey: 'context.40000.label', hintKey: 'context.40000.hint' },
+  { value: 60_000, labelKey: 'context.60000.label', hintKey: 'context.60000.hint' },
+  { value: 100_000, labelKey: 'context.100000.label', hintKey: 'context.100000.hint' },
 ];
+
+export interface ThemeOption {
+  id: ThemeId;
+  nameKey: MessageKey;
+  subKey: MessageKey;
+  descKey: MessageKey;
+}
+
+export const THEME_OPTIONS: ThemeOption[] = [
+  { id: 'dark', nameKey: 'theme.dark.name', subKey: 'theme.dark.sub', descKey: 'theme.dark.desc' },
+  { id: 'light', nameKey: 'theme.light.name', subKey: 'theme.light.sub', descKey: 'theme.light.desc' },
+  { id: 'midnight', nameKey: 'theme.midnight.name', subKey: 'theme.midnight.sub', descKey: 'theme.midnight.desc' },
+  { id: 'system', nameKey: 'theme.system.name', subKey: 'theme.system.sub', descKey: 'theme.system.desc' },
+];
+
+export const LANGUAGE_IDS: Language[] = ['ru', 'en', 'zh'];
+
+export function isValidLanguage(value: unknown): value is Language {
+  return value === 'ru' || value === 'en' || value === 'zh';
+}
 
 export function isValidTheme(value: unknown): value is ThemeId {
   return value === 'dark' || value === 'light' || value === 'midnight' || value === 'system';
@@ -46,6 +68,7 @@ export function createDefaultSettings(): Settings {
   return {
     version: 1,
     theme: 'dark',
+    language: 'ru',
     provider: 'openai',
     connections: createDefaultConnections(),
     aiContextChars: 60_000,
@@ -65,9 +88,16 @@ export function cloneSettings(settings: Settings): Settings {
 export function normalizeSettings(raw: unknown): Settings {
   const base = createDefaultSettings();
   if (!raw || typeof raw !== 'object') return base;
-  const source = raw as Partial<Settings> & { theme?: unknown; provider?: unknown; connections?: unknown; aiContextChars?: unknown };
+  const source = raw as Partial<Settings> & {
+    theme?: unknown;
+    language?: unknown;
+    provider?: unknown;
+    connections?: unknown;
+    aiContextChars?: unknown;
+  };
 
   if (isValidTheme(source.theme)) base.theme = source.theme;
+  if (isValidLanguage(source.language)) base.language = source.language;
   if (isProviderId(source.provider)) base.provider = source.provider;
 
   if (typeof source.aiContextChars === 'number' && AI_CONTEXT_OPTIONS.some((o) => o.value === source.aiContextChars)) {
@@ -162,7 +192,4 @@ export function maskApiKey(key: string): string {
   return `${value.slice(0, 4)}…${value.slice(-4)}`;
 }
 
-export function formatContextChars(chars: number): string {
-  if (chars >= 1000) return `${Math.round(chars / 1000)} тыс.`;
-  return String(chars);
-}
+export { formatContextChars } from './format';

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, CornerDownRight } from 'lucide-react';
+import { useI18n } from '../i18n';
 import { classifyLine } from '../lib/analyzer';
-import { formatBytes, formatNumber } from '../lib/format';
 import type { LogAnalysis } from '../types';
 import { Modal } from './Modal';
 
@@ -14,6 +14,7 @@ interface RawLogModalProps {
 const CHUNK = 500;
 
 export function RawLogModal({ analysis, highlightLine, onClose }: RawLogModalProps) {
+  const { t, n, bytes, plural } = useI18n();
   const lines = useMemo(() => {
     const normalized = analysis.logText.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
     const result = normalized.split('\n');
@@ -52,7 +53,7 @@ export function RawLogModal({ analysis, highlightLine, onClose }: RawLogModalPro
 
   const jumpToLine = (line: number) => {
     if (!Number.isFinite(line) || line < 1 || line > total) {
-      setJumpError(`Введите номер строки от 1 до ${formatNumber(total)}.`);
+      setJumpError(t('raw.jumpError', { total: n(total) }));
       return;
     }
     const rounded = Math.round(line);
@@ -67,7 +68,7 @@ export function RawLogModal({ analysis, highlightLine, onClose }: RawLogModalPro
     event.preventDefault();
     const parsed = Number(jumpValue.replace(/\s/g, '').replace(',', '.'));
     if (!jumpValue.trim() || !Number.isFinite(parsed)) {
-      setJumpError(`Введите номер строки от 1 до ${formatNumber(total)}.`);
+      setJumpError(t('raw.jumpError', { total: n(total) }));
       return;
     }
     jumpToLine(parsed);
@@ -86,10 +87,10 @@ export function RawLogModal({ analysis, highlightLine, onClose }: RawLogModalPro
 
   return (
     <Modal
-      title="Исходный лог"
+      title={t('raw.title')}
       subtitle={
         <>
-          {analysis.fileName} · {formatNumber(total)} строк · {formatBytes(analysis.fileSize)}
+          {analysis.fileName} · {plural(total, 'noun.line')} · {bytes(analysis.fileSize)}
         </>
       }
       onClose={onClose}
@@ -101,30 +102,30 @@ export function RawLogModal({ analysis, highlightLine, onClose }: RawLogModalPro
         <div className="raw-legend">
           <span className="legend-item">
             <i className="legend-dot is-error" aria-hidden="true" />
-            Ошибки
+            {t('raw.errors')}
           </span>
           <span className="legend-item">
             <i className="legend-dot is-warn" aria-hidden="true" />
-            Предупреждения
+            {t('raw.warnings')}
           </span>
           <span className="legend-item">
             <i className="legend-dot is-highlight" aria-hidden="true" />
-            Текущая улика
+            {t('raw.evidence')}
           </span>
           <span className="raw-range" data-testid="raw-range">
-            Строки {formatNumber(start + 1)}–{formatNumber(end)} из {formatNumber(total)}
+            {t('raw.range', { start: n(start + 1), end: n(end), total: n(total) })}
           </span>
         </div>
         <form className="log-jump" onSubmit={handleJumpSubmit}>
           <label className="sr-only" htmlFor="log-jump-input">
-            Номер строки
+            {t('raw.lineNumber')}
           </label>
           <input
             id="log-jump-input"
             className="input input-sm mono jump-input"
             type="text"
             inputMode="numeric"
-            placeholder="№ строки"
+            placeholder={t('raw.linePlaceholder')}
             value={jumpValue}
             onChange={(event) => {
               setJumpValue(event.target.value);
@@ -134,7 +135,7 @@ export function RawLogModal({ analysis, highlightLine, onClose }: RawLogModalPro
           />
           <button type="submit" className="btn btn-secondary btn-sm" data-testid="log-jump-submit">
             <CornerDownRight size={14} aria-hidden="true" />
-            Перейти
+            {t('raw.go')}
           </button>
         </form>
       </div>
@@ -144,9 +145,9 @@ export function RawLogModal({ analysis, highlightLine, onClose }: RawLogModalPro
         </p>
       ) : null}
 
-      <div className="log-viewer" ref={logRef} tabIndex={0} aria-label="Строки исходного лога" data-testid="log-viewer">
+      <div className="log-viewer" ref={logRef} tabIndex={0} aria-label={t('raw.viewerAria')} data-testid="log-viewer">
         {total === 0 ? (
-          <div className="log-empty">Лог пуст.</div>
+          <div className="log-empty">{t('raw.empty')}</div>
         ) : (
           visible.map((line, index) => {
             const lineNumber = start + index + 1;
@@ -171,18 +172,19 @@ export function RawLogModal({ analysis, highlightLine, onClose }: RawLogModalPro
       {total > CHUNK ? (
         <div className="log-more">
           <span className="log-more-info">
-            Показаны строки {formatNumber(start + 1)}–{formatNumber(end)} из {formatNumber(total)}
+            {t('raw.moreInfo', { start: n(start + 1), end: n(end), total: n(total) })}
           </span>
           <div className="log-more-actions">
             {start > 0 ? (
               <button type="button" className="btn btn-secondary btn-sm" onClick={showTop} data-testid="log-top">
-                <ArrowUp size={14} aria-hidden="true" />К началу
+                <ArrowUp size={14} aria-hidden="true" />
+                {t('raw.top')}
               </button>
             ) : null}
             {end < total ? (
               <button type="button" className="btn btn-secondary btn-sm" onClick={showMore} data-testid="log-more">
                 <ArrowDown size={14} aria-hidden="true" />
-                Показать ещё {formatNumber(Math.min(CHUNK, total - end))} строк
+                {t('raw.showMore', { count: n(Math.min(CHUNK, total - end)) })}
               </button>
             ) : null}
           </div>

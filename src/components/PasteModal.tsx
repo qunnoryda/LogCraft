@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from 'react';
 import { CircleAlert, ClipboardPaste, FileText, Sparkles } from 'lucide-react';
-import { pluralize } from '../lib/format';
+import { useI18n } from '../i18n';
 import { Modal } from './Modal';
 
 interface PasteModalProps {
@@ -9,6 +9,7 @@ interface PasteModalProps {
 }
 
 export function PasteModal({ onClose, onAnalyze }: PasteModalProps) {
+  const { t, plural } = useI18n();
   const [text, setText] = useState('');
   const [fileName, setFileName] = useState('');
   const [clipboardError, setClipboardError] = useState<string | null>(null);
@@ -19,7 +20,7 @@ export function PasteModal({ onClose, onAnalyze }: PasteModalProps) {
 
   const handleSubmit = () => {
     if (!canAnalyze) return;
-    const name = fileName.trim() || 'Вставленный лог.log';
+    const name = fileName.trim() || t('paste.defaultName');
     if (onAnalyze(text, name)) onClose();
   };
 
@@ -39,12 +40,12 @@ export function PasteModal({ onClose, onAnalyze }: PasteModalProps) {
       }
       const value = await navigator.clipboard.readText();
       if (!value.trim()) {
-        setClipboardError('В буфере обмена нет текста.');
+        setClipboardError(t('paste.emptyClipboard'));
         return;
       }
       setText((prev) => (prev.trim() ? `${prev.replace(/\s+$/, '')}\n${value}` : value));
     } catch {
-      setClipboardError('Не удалось прочитать буфер обмена. Нажмите в поле ниже и вставьте текст через Ctrl+V.');
+      setClipboardError(t('paste.clipboardFailed'));
     } finally {
       setClipboardBusy(false);
     }
@@ -52,10 +53,10 @@ export function PasteModal({ onClose, onAnalyze }: PasteModalProps) {
 
   const footer = (
     <>
-      <span className="modal-foot-hint">Ctrl + Enter — анализировать</span>
+      <span className="modal-foot-hint">{t('paste.footHint')}</span>
       <div className="modal-foot-actions">
         <button type="button" className="btn btn-ghost" onClick={onClose}>
-          Отмена
+          {t('common.cancel')}
         </button>
         <button
           type="button"
@@ -65,7 +66,7 @@ export function PasteModal({ onClose, onAnalyze }: PasteModalProps) {
           data-testid="paste-submit"
         >
           <Sparkles size={17} aria-hidden="true" />
-          Анализировать
+          {t('paste.analyze')}
         </button>
       </div>
     </>
@@ -73,8 +74,8 @@ export function PasteModal({ onClose, onAnalyze }: PasteModalProps) {
 
   return (
     <Modal
-      title="Вставить текст лога"
-      subtitle="Скопируйте содержимое latest.log или краш-репорта и вставьте его сюда."
+      title={t('paste.title')}
+      subtitle={t('paste.subtitle')}
       onClose={onClose}
       footer={footer}
       size="lg"
@@ -84,8 +85,8 @@ export function PasteModal({ onClose, onAnalyze }: PasteModalProps) {
         <div className="field">
           <div className="field-label-row">
             <label className="field-label" htmlFor="paste-filename">
-              Название файла
-              <span className="field-optional">необязательно</span>
+              {t('paste.fileName')}
+              <span className="field-optional">{t('paste.optional')}</span>
             </label>
             <button
               type="button"
@@ -94,7 +95,7 @@ export function PasteModal({ onClose, onAnalyze }: PasteModalProps) {
               disabled={clipboardBusy}
             >
               <ClipboardPaste size={13} aria-hidden="true" />
-              {clipboardBusy ? 'Читаю буфер…' : 'Вставить из буфера'}
+              {clipboardBusy ? t('paste.readingClipboard') : t('paste.fromClipboard')}
             </button>
           </div>
           <div className="input-wrap">
@@ -107,7 +108,7 @@ export function PasteModal({ onClose, onAnalyze }: PasteModalProps) {
               type="text"
               value={fileName}
               onChange={(event) => setFileName(event.target.value)}
-              placeholder="Вставленный лог.log"
+              placeholder={t('paste.defaultName')}
               autoComplete="off"
               spellCheck={false}
               maxLength={120}
@@ -118,12 +119,12 @@ export function PasteModal({ onClose, onAnalyze }: PasteModalProps) {
         <div className="field">
           <div className="field-label-row">
             <label className="field-label" htmlFor="paste-text">
-              Текст лога
-              <span className="field-req" title="Обязательное поле">
+              {t('paste.textLabel')}
+              <span className="field-req" title={t('settings.required')}>
                 *
               </span>
             </label>
-            <span className="field-note">до 8 МБ</span>
+            <span className="field-note">{t('paste.upTo8mb')}</span>
           </div>
           <textarea
             id="paste-text"
@@ -149,11 +150,11 @@ export function PasteModal({ onClose, onAnalyze }: PasteModalProps) {
             </p>
           ) : null}
           <div className="paste-meta" id="paste-meta" data-testid="paste-meta">
-            {pluralize(lineCount, ['строка', 'строки', 'строк'])}
+            {plural(lineCount, 'noun.line')}
             <span className="meta-sep" aria-hidden="true">
               ·
             </span>
-            {pluralize(text.length, ['символ', 'символа', 'символов'])}
+            {plural(text.length, 'noun.char')}
           </div>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { Activity, Settings as SettingsIcon, ShieldCheck } from 'lucide-react';
+import { useI18n } from '../i18n';
 import { getRuleCount } from '../lib/analyzer';
 import type { PageId } from '../types';
 import { Logo } from './Logo';
@@ -11,14 +12,15 @@ interface SidebarProps {
 }
 
 export function Sidebar({ page, onNavigate, issueCount, aiConfigured }: SidebarProps) {
+  const { t } = useI18n();
   return (
-    <aside className="sidebar" aria-label="Навигация LogCraft">
+    <aside className="sidebar" aria-label={t('sidebar.navAria')}>
       <div className="sidebar-brand">
         <Logo />
       </div>
 
       <div className="sidebar-label" id="nav-label">
-        Разделы
+        {t('sidebar.sections')}
       </div>
       <nav className="sidebar-nav" aria-labelledby="nav-label">
         <button
@@ -30,11 +32,11 @@ export function Sidebar({ page, onNavigate, issueCount, aiConfigured }: SidebarP
         >
           <Activity size={19} aria-hidden="true" className="nav-icon" />
           <span className="nav-label">
-            <span className="nav-label-long">Анализ лога</span>
-            <span className="nav-label-short">Анализ</span>
+            <span className="nav-label-long">{t('sidebar.analysisLong')}</span>
+            <span className="nav-label-short">{t('sidebar.analysisShort')}</span>
           </span>
           {issueCount !== null && issueCount > 0 ? (
-            <span className="nav-badge" aria-label={`Найдено проблем: ${issueCount}`}>
+            <span className="nav-badge" aria-label={t('sidebar.issuesFound', { count: issueCount })}>
               {issueCount}
             </span>
           ) : null}
@@ -47,10 +49,10 @@ export function Sidebar({ page, onNavigate, issueCount, aiConfigured }: SidebarP
           data-testid="nav-settings"
         >
           <SettingsIcon size={19} aria-hidden="true" className="nav-icon" />
-          <span className="nav-label">Настройки</span>
+          <span className="nav-label">{t('sidebar.settings')}</span>
           <span
             className={`nav-status-dot${aiConfigured ? ' is-on' : ''}`}
-            title={aiConfigured ? 'ИИ подключён' : 'ИИ не настроен'}
+            title={aiConfigured ? t('sidebar.aiConfigured') : t('sidebar.aiNotConfigured')}
             aria-hidden="true"
           />
         </button>
@@ -63,15 +65,15 @@ export function Sidebar({ page, onNavigate, issueCount, aiConfigured }: SidebarP
           <ShieldCheck size={18} />
         </span>
         <div>
-          <div className="sidebar-note-title">Работает офлайн</div>
-          <p className="sidebar-note-text">Логи остаются на этом компьютере. ИИ подключается только по вашему запросу.</p>
+          <div className="sidebar-note-title">{t('sidebar.offlineTitle')}</div>
+          <p className="sidebar-note-text">{t('sidebar.offlineText')}</p>
         </div>
       </div>
 
       <div className="sidebar-foot">
         <span>LogCraft 1.0</span>
         <span className="sidebar-foot-sep" aria-hidden="true" />
-        <span>{getRuleCount()} правил</span>
+        <span>{t('sidebar.rulesCount', { count: getRuleCount() })}</span>
       </div>
     </aside>
   );

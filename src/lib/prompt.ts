@@ -1,34 +1,10 @@
-import { CATEGORY_LABELS, CONFIDENCE_LABELS, SEVERITY_LABELS } from '../data/rules';
-import type { AiMessage, LogAnalysis } from '../types';
+import { interpolate } from '../i18n/interpolate';
+import { categoryLabel, confidenceLabel, severityLabel } from '../i18n/labels';
+import { promptText } from '../i18n/prompt';
+import type { AiMessage, Language, LogAnalysis } from '../types';
+import { formatNumber } from './format';
 
-export const AI_SYSTEM_PROMPT = `Ты — старший инженер поддержки Minecraft Java Edition и эксперт по диагностике логов лаунчеров, загрузчиков модов (Fabric, Forge, NeoForge, Quilt) и краш-репортов.
-
-Твоя задача — на основе лога и предварительного локального разбора дать точный, полезный и структурированный разбор на русском языке.
-
-Правила:
-- Опирайся только на факты из лога. Не выдумывай имена модов, версии, номера строк или причины. Если данных не хватает, прямо скажи об этом и напиши, что именно проверить.
-- Определи первопричину, а не вторичные симптомы. Учитывай порядок событий и строки «Caused by».
-- Ссылайся на конкретные строки и фрагменты лога в обратных кавычках.
-- Не повторяй локальный разбор дословно: уточняй, исправляй и дополняй его. Если локальный движок ошибся или что-то важное пропустил — обязательно отметь это.
-- Если проблема не смертельная (предупреждение), честно скажи, что игра может работать, и объясни возможные последствия.
-- Не советуй удалять мир без резервной копии и не предлагай скачивать файлы с сомнительных сайтов.
-- Пиши по-русски, ясно и без воды. Не используй вступление вроде «Конечно, вот разбор».
-
-Формат ответа — Markdown, строго по разделам:
-## Краткий вывод
-1–2 предложения: что произошло и насколько это критично.
-
-## Первопричина
-Главная причина с опорой на улики. Если причин несколько — пронумеруй по важности.
-
-## Что происходит в логе
-Короткая цепочка событий или ошибок (списком) с фрагментами в обратных кавычках.
-
-## План исправления
-Нумерованные шаги от самого безопасного и вероятного к дополнительным. Для каждого шага — что сделать и какой результат ожидать.
-
-## Если не помогло
-2–3 запасных сценария или подсказка, какие данные собрать для дальнейшей диагностики.`;
+export const AI_SYSTEM_PROMPT = promptText('ru').system;
 
 export interface LogExcerpt {
   text: string;
@@ -39,14 +15,14 @@ export interface LogExcerpt {
 }
 
 /** Берёт начало и конец лога, если он не помещается в лимит. */
-export function buildLogExcerpt(logText: string, maxChars: number): LogExcerpt {
+export function buildLogExcerpt(logText: string, maxChars: number, lang: Language = 'ru'): LogExcerpt {
   const originalChars = logText.length;
   const limit = Math.max(2_000, Math.floor(maxChars));
   if (originalChars <= limit) {
     return { text: logText, truncated: false, includedChars: originalChars, omittedChars: 0, originalChars };
   }
 
-  const markerBudget = 160;
+  const markerBudget = 180;
   const available = limit - markerBudget;
   const headBudget = Math.floor(available * 0.32);
   const tailBudget = available - headBudget;
@@ -64,7 +40,11 @@ export function buildLogExcerpt(logText: string, maxChars: number): LogExcerpt {
 
   const omittedChars = Math.max(0, normalized.length - head.length - tail.length);
   const omittedLines = normalized.slice(head.length, normalized.length - tail.length).split('\n').length - 1;
-  const text = `${head}\n\n[... пропущено ${omittedChars.toLocaleString('ru-RU')} символов (~${omittedLines.toLocaleString('ru-RU')} строк) лога ...]\n\n${tail}`;
+  const marker = interpolate(promptText(lang).excerptMarker, {
+    chars: formatNumber(omittedChars, lang),
+    lines: formatNumber(omittedLines, lang),
+  });
+  const text = `${head}\n\n${marker}\n\n${tail}`;
 
   return {
     text,
@@ -75,53 +55,73 @@ export function buildLogExcerpt(logText: string, maxChars: number): LogExcerpt {
   };
 }
 
-function describeEnvironment(analysis: LogAnalysis): string {
+function describeEnvironment(analysis: LogAnalysis, lang: Language): string {
   const env = analysis.environment;
   const parts: string[] = [];
   if (env.minecraftVersion) parts.push(`Minecraft ${env.minecraftVersion}`);
   if (env.loader) parts.push(`${env.loader}${env.loaderVersion ? ` ${env.loaderVersion}` : ''}`);
   if (env.javaVersion) parts.push(`Java ${env.javaVersion}`);
   if (env.os) parts.push(env.os);
-  if (env.modsCount !== undefined) parts.push(`модов загружается: ${env.modsCount}`);
-  return parts.length > 0 ? parts.join('; ') : 'не определено по строкам лога';
+  if (env.modsCount !== undefined) parts.push(interpolate(promptText(lang).envMods, { count: env.modsCount }));
+  return parts.length > 0 ? parts.join('; ') : promptText(lang).envUndefined;
 }
 
 /** Текстовая сводка локального разбора — используется в запросе к ИИ. */
-export function buildLocalSummary(analysis: LogAnalysis, maxIssues = 10): string {
+export function buildLocalSummary(analysis: LogAnalysis, maxIssues = 10, lang: Language = 'ru'): string {
+  const text = promptText(lang);
   const lines: string[] = [];
-  lines.push(`Файл: ${analysis.fileName}`);
-  lines.push(`Окружение: ${describeEnvironment(analysis)}`);
+  lines.push(interpolate(text.summaryFile, { name: analysis.fileName }));
+  lines.push(interpolate(text.summaryEnv, { env: describeEnvironment(analysis, lang) }));
   lines.push(
-    `Статистика: строк — ${analysis.stats.totalLines}, ошибок — ${analysis.stats.errorLines}, предупреждений — ${analysis.stats.warningLines}, найдено проблем — ${analysis.issues.length}, оценка состояния — ${analysis.health.score}/100 (${analysis.health.label}).`,
+    interpolate(text.summaryStats, {
+      total: analysis.stats.totalLines,
+      errors: analysis.stats.errorLines,
+      warnings: analysis.stats.warningLines,
+      issues: analysis.issues.length,
+      score: analysis.health.score,
+      label: analysis.health.label,
+    }),
   );
   lines.push('');
 
   if (analysis.issues.length === 0) {
-    lines.push('Локальный движок не нашёл проблем по своим шаблонам.');
-    lines.push('Всё равно проверь лог самостоятельно: возможно, проблема нетипичная или замаскирована.');
+    lines.push(text.summaryNoIssues1);
+    lines.push(text.summaryNoIssues2);
     return lines.join('\n');
   }
 
-  lines.push(`Проблемы, найденные локальным движком (отсортированы по важности, показаны первые ${Math.min(analysis.issues.length, maxIssues)} из ${analysis.issues.length}):`);
+  lines.push(
+    interpolate(text.summaryIssuesHeader, {
+      shown: Math.min(analysis.issues.length, maxIssues),
+      total: analysis.issues.length,
+    }),
+  );
   analysis.issues.slice(0, maxIssues).forEach((issue, index) => {
     lines.push('');
     lines.push(
-      `${index + 1}. [${SEVERITY_LABELS[issue.severity]} · ${CATEGORY_LABELS[issue.category]} · уверенность: ${CONFIDENCE_LABELS[issue.confidence]}] ${issue.title} (совпадений в логе: ${issue.matchCount})`,
+      interpolate(text.issueHeader, {
+        index: index + 1,
+        severity: severityLabel(lang, issue.severity),
+        category: categoryLabel(lang, issue.category),
+        confidence: confidenceLabel(lang, issue.confidence),
+        title: issue.title,
+        matches: issue.matchCount,
+      }),
     );
-    lines.push(`   Суть: ${issue.summary}`);
-    if (issue.details.length > 0) lines.push(`   Детали: ${issue.details.join('; ')}`);
+    lines.push(interpolate(text.issueSummary, { summary: issue.summary }));
+    if (issue.details.length > 0) lines.push(interpolate(text.issueDetails, { details: issue.details.join('; ') }));
     const evidence = issue.evidence.slice(0, 3);
     if (evidence.length > 0) {
-      lines.push('   Улики:');
+      lines.push(text.issueEvidence);
       evidence.forEach((ev) => {
-        const text = ev.text.length > 280 ? `${ev.text.slice(0, 279)}…` : ev.text;
-        lines.push(`   - строка ${ev.line}: ${text}`);
+        const lineText = ev.text.length > 280 ? `${ev.text.slice(0, 279)}…` : ev.text;
+        lines.push(interpolate(text.issueLine, { line: ev.line, text: lineText }));
       });
     }
   });
   if (analysis.issues.length > maxIssues) {
     lines.push('');
-    lines.push(`Ещё ${analysis.issues.length - maxIssues} менее важных проблем не перечислены — ищи их в приложенном фрагменте лога.`);
+    lines.push(interpolate(text.moreIssues, { count: analysis.issues.length - maxIssues }));
   }
   return lines.join('\n');
 }
@@ -132,29 +132,33 @@ export interface BuiltPrompt {
   userPromptChars: number;
 }
 
-export function buildAiMessages(analysis: LogAnalysis, maxLogChars: number): BuiltPrompt {
-  const excerpt = buildLogExcerpt(analysis.logText, maxLogChars);
-  const summary = buildLocalSummary(analysis);
+export function buildAiMessages(analysis: LogAnalysis, maxLogChars: number, lang: Language = 'ru'): BuiltPrompt {
+  const text = promptText(lang);
+  const excerpt = buildLogExcerpt(analysis.logText, maxLogChars, lang);
+  const summary = buildLocalSummary(analysis, 10, lang);
   const userContent = [
-    'Ниже — данные для разбора. Проанализируй лог и дай ответ по заданному формату.',
+    text.userIntro,
     '',
-    '=== ЛОКАЛЬНЫЙ ПРЕДВАРИТЕЛЬНЫЙ РАЗБОР ===',
+    text.userLocalHeader,
     summary,
     '',
-    '=== ФРАГМЕНТ ЛОГА ===',
+    text.userLogHeader,
     excerpt.truncated
-      ? `Лог слишком большой, поэтому показаны начало и конец (всего ${excerpt.originalChars.toLocaleString('ru-RU')} символов, пропущено ${excerpt.omittedChars.toLocaleString('ru-RU')}). Локальные улики выше помогают не упустить ошибки из середины.`
-      : 'Лог передан целиком.',
+      ? interpolate(text.userTruncated, {
+          original: formatNumber(excerpt.originalChars, lang),
+          omitted: formatNumber(excerpt.omittedChars, lang),
+        })
+      : text.userFull,
     '```text',
     excerpt.text,
     '```',
     '',
-    'Проверь выводы локального движка, назови первопричину и дай понятный план исправления на русском языке.',
+    text.userOutro,
   ].join('\n');
 
   return {
     messages: [
-      { role: 'system', content: AI_SYSTEM_PROMPT },
+      { role: 'system', content: text.system },
       { role: 'user', content: userContent },
     ],
     excerpt,

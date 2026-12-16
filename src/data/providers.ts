@@ -1,4 +1,5 @@
-import type { ProviderId } from '../types';
+import { translate } from '../i18n';
+import type { Language, ProviderId } from '../types';
 
 export interface ProviderPreset {
   id: ProviderId;
@@ -99,4 +100,43 @@ export const PROVIDER_MAP: Record<ProviderId, ProviderPreset> = PROVIDERS.reduce
 
 export function getProvider(id: ProviderId): ProviderPreset {
   return PROVIDER_MAP[id] ?? PROVIDER_MAP.openai;
+}
+
+/** Возвращает пресет провайдера с подписями на выбранном языке. */
+export function localizeProvider(preset: ProviderPreset, lang: Language): ProviderPreset {
+  const t = (key: Parameters<typeof translate>[1]) => translate(lang, key);
+  const base = { ...preset };
+  switch (preset.id) {
+    case 'openai':
+      base.tagline = t('provider.openai.tagline');
+      base.keyHint = t('provider.openai.keyHint');
+      break;
+    case 'openrouter':
+      base.tagline = t('provider.openrouter.tagline');
+      base.keyHint = t('provider.openrouter.keyHint');
+      break;
+    case 'deepseek':
+      base.tagline = t('provider.deepseek.tagline');
+      base.keyHint = t('provider.deepseek.keyHint');
+      break;
+    case 'groq':
+      base.tagline = t('provider.groq.tagline');
+      base.keyHint = t('provider.groq.keyHint');
+      break;
+    case 'ollama':
+      base.tagline = t('provider.ollama.tagline');
+      base.keyPlaceholder = t('provider.ollama.keyPlaceholder');
+      base.keyHint = t('provider.ollama.keyHint');
+      base.keyLinkLabel = t('provider.ollama.keyLink');
+      break;
+    case 'custom':
+      base.name = t('provider.custom.name');
+      base.tagline = t('provider.custom.tagline');
+      base.keyPlaceholder = t('provider.custom.keyPlaceholder');
+      base.keyHint = t('provider.custom.keyHint');
+      break;
+    default:
+      break;
+  }
+  return base;
 }

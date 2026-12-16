@@ -1,4 +1,7 @@
 import { FALLBACK, RULES, type Rule } from '../data/rules';
+import { analyzerText, at } from '../i18n/analyzer';
+import { interpolate } from '../i18n/interpolate';
+import { getRuleText } from '../i18n/rules';
 import type {
   CategoryId,
   Confidence,
@@ -6,6 +9,7 @@ import type {
   Evidence,
   HealthInfo,
   Issue,
+  Language,
   LogAnalysis,
   LogStats,
   Severity,
@@ -167,7 +171,13 @@ function extractJarNames(evidence: Evidence[]): string[] {
   return jars.slice(0, 4);
 }
 
-function extractDetails(ruleId: string, evidence: Evidence[], env: EnvironmentInfo, allLines: string[]): string[] {
+function extractDetails(
+  ruleId: string,
+  evidence: Evidence[],
+  env: EnvironmentInfo,
+  allLines: string[],
+  lang: Language,
+): string[] {
   const details: string[] = [];
   const texts = evidence.map((item) => item.text);
 
@@ -176,24 +186,37 @@ function extractDetails(ruleId: string, evidence: Evidence[], env: EnvironmentIn
       for (const text of texts) {
         const needed = text.match(/class file version (\d+)(?:\.\d+)?/i);
         const supported = text.match(/only recognizes class file versions up to (\d+)/i);
-        if (needed?.[1]) details.push(`Файл собран под ${javaFromClassMajor(Number(needed[1]))} (class file ${needed[1]}.0)`);
-        if (supported?.[1]) details.push(`Запущенная Java поддерживает классы до ${supported[1]} (${javaFromClassMajor(Number(supported[1]))})`);
+        if (needed?.[1]) {
+          details.push(
+            at(lang, 'fileCompiledFor', { java: javaFromClassMajor(Number(needed[1])), major: needed[1] }),
+          );
+        }
+        if (supported?.[1]) {
+          details.push(
+            at(lang, 'javaSupportsUpTo', {
+              major: supported[1],
+              java: javaFromClassMajor(Number(supported[1])),
+            }),
+          );
+        }
       }
-      if (env.javaVersion) details.push(`Запущена ${formatJavaVersion(env.javaVersion)}`);
+      if (env.javaVersion) details.push(at(lang, 'javaRunning', { java: formatJavaVersion(env.javaVersion) }));
       break;
     }
     case 'java-too-new': {
       for (const text of texts) {
         const major = text.match(/major version (\d+)/i);
-        if (major?.[1]) details.push(`Встретился класс под ${javaFromClassMajor(Number(major[1]))} (major ${major[1]})`);
+        if (major?.[1]) {
+          details.push(at(lang, 'classMajor', { java: javaFromClassMajor(Number(major[1])), major: major[1] }));
+        }
       }
-      if (env.javaVersion) details.push(`Запущена ${formatJavaVersion(env.javaVersion)}`);
+      if (env.javaVersion) details.push(at(lang, 'javaRunning', { java: formatJavaVersion(env.javaVersion) }));
       break;
     }
     case 'out-of-memory': {
       for (const text of texts) {
         const message = text.match(/OutOfMemoryError(?::\s*([^\r\n]+))?/i);
-        if (message?.[1]) details.push(`Тип ошибки: ${truncate(message[1], 110)}`);
+        if (message?.[1]) details.push(at(lang, 'errorType', { type: truncate(message[1], 110) }));
       }
       break;
     }
@@ -203,16 +226,18 @@ function extractDetails(ruleId: string, evidence: Evidence[], env: EnvironmentIn
           /Mod '(.+?)' \(([^)]+)\)\s+\S+\s+requires (?:any version|version ([^,\n]+)) of ([^,\n]+), which is missing/i,
         );
         if (fabric) {
-          const versionNote = fabric[3] ? ` · требуется версия ${fabric[3]}` : ' · подойдёт любая версия';
-          details.push(`Не хватает: ${fabric[4]}`);
-          details.push(`Нужен для: ${fabric[1]} (${fabric[2]})${versionNote}`);
+          const versionNote = fabric[3]
+            ? at(lang, 'requiresVersion', { version: fabric[3] })
+            : at(lang, 'anyVersion');
+          details.push(at(lang, 'missingMod', { mod: fabric[4] }));
+          details.push(at(lang, 'neededFor', { mod: fabric[1], version: fabric[2], note: versionNote }));
         }
         const forge = text.match(
           /Mod ID:\s*'([^']+)', Requested by:\s*'([^']+)', Expected range:\s*'([^']+)', Actual version:\s*'\[MISSING\]'/i,
         );
         if (forge) {
-          details.push(`Не хватает: ${forge[1]}`);
-          details.push(`Нужен для: ${forge[2]} · требуется версия ${forge[3]}`);
+          details.push(at(lang, 'missingMod', { mod: forge[1] }));
+          details.push(at(lang, 'neededForSimple', { mod: forge[2], version: forge[3] }));
         }
       }
       break;
@@ -223,15 +248,21 @@ function extractDetails(ruleId: string, evidence: Evidence[], env: EnvironmentIn
           /Mod '(.+?)' \(([^)]+)\)\s+\S+\s+requires (?:any version|version ([^,\n]+)) of ([^,\n]+), but only the wrong version is present:\s*([^!\n]+)/i,
         );
         if (fabric) {
-          details.push(`Конфликт: ${fabric[4]} — нужна версия ${fabric[3] ?? 'любая'}, установлена ${fabric[5].trim()}`);
-          details.push(`Требует мод: ${fabric[1]} (${fabric[2]})`);
+          details.push(
+            at(lang, 'conflictInstalled', {
+              mod: fabric[4],
+              needed: fabric[3] ?? at(lang, 'anyWord'),
+              installed: fabric[5].trim(),
+            }),
+          );
+          details.push(at(lang, 'requiresMod', { mod: fabric[1], version: fabric[2] }));
         }
         const forge = text.match(
           /Mod ID:\s*'([^']+)', Requested by:\s*'([^']+)', Expected range:\s*'([^']+)', Actual version:\s*'(?!\[MISSING\])([^']+)'/i,
         );
         if (forge) {
-          details.push(`Конфликт: ${forge[1]} — нужна версия ${forge[3]}, установлена ${forge[4]}`);
-          details.push(`Требует мод: ${forge[2]}`);
+          details.push(at(lang, 'conflictInstalled', { mod: forge[1], needed: forge[3], installed: forge[4] }));
+          details.push(at(lang, 'requiresModSimple', { mod: forge[2] }));
         }
       }
       break;
@@ -239,25 +270,25 @@ function extractDetails(ruleId: string, evidence: Evidence[], env: EnvironmentIn
     case 'mod-duplicate': {
       for (const text of texts) {
         const id = text.match(/mod id\s*['"]?([a-z0-9_.-]+)/i) ?? text.match(/duplicate mod:?\s*['"]?([a-z0-9_.-]+)/i);
-        if (id?.[1]) details.push(`Дублируется ID мода: ${id[1]}`);
+        if (id?.[1]) details.push(at(lang, 'duplicateModId', { id: id[1] }));
       }
       break;
     }
     case 'corrupt-jar': {
-      for (const jar of extractJarNames(evidence)) details.push(`Проблемный файл: ${jar}`);
+      for (const jar of extractJarNames(evidence)) details.push(at(lang, 'problemFile', { file: jar }));
       break;
     }
     case 'mixin-failed': {
       for (const text of texts) {
         const both = text.match(/Mixin \[([^\]]+)\] from mod \[([^\]]+)\]/i);
         if (both) {
-          details.push(`Проблемный мод: ${both[2]}`);
-          details.push(`Mixin: ${truncate(both[1], 80)}`);
+          details.push(at(lang, 'problemMod', { mod: both[2] }));
+          details.push(at(lang, 'mixin', { mixin: truncate(both[1], 80) }));
         }
         const applyFor = text.match(/Mixin apply for mod (\S+?)(?:\s+failed|:|\s+\(|$)/i);
-        if (applyFor) details.push(`Проблемный мод: ${applyFor[1]}`);
+        if (applyFor) details.push(at(lang, 'problemMod', { mod: applyFor[1] }));
         const config = text.match(/Mixin config\s+['"]?([^\s'"]+\.json)/i) ?? text.match(/([a-z0-9_.-]+\.mixins\.json)/i);
-        if (config?.[1]) details.push(`Конфигурация: ${config[1]}`);
+        if (config?.[1]) details.push(at(lang, 'config', { config: config[1] }));
       }
       break;
     }
@@ -287,7 +318,7 @@ function extractDetails(ruleId: string, evidence: Evidence[], env: EnvironmentIn
       }
       // Сначала показываем модули, которые обычно являются причиной, а не jvm.dll.
       const sorted = modules.sort((a, b) => Number(/jvm\.dll$/i.test(a)) - Number(/jvm\.dll$/i.test(b)));
-      for (const module of sorted.slice(0, 2)) details.push(`Проблемный модуль: ${module}`);
+      for (const module of sorted.slice(0, 2)) details.push(at(lang, 'problemModule', { module }));
       break;
     }
     case 'port-in-use': {
@@ -303,18 +334,18 @@ function extractDetails(ruleId: string, evidence: Evidence[], env: EnvironmentIn
             nearby.match(/\bport[:\s]+(\d{2,5})\b/i)?.[1]
           );
         })();
-      if (portMatch) details.push(`Порт: ${portMatch}`);
+      if (portMatch) details.push(at(lang, 'port', { port: portMatch }));
       break;
     }
     case 'datapack-error':
     case 'resourcepack-error': {
       for (const text of texts) {
         const file = text.match(/data file\s+([^\s]+)/i)?.[1] ?? text.match(/([^\s/\\:'"]+\.(?:json|mcfunction|mcmeta))/i)?.[1];
-        if (file) details.push(`Проблемный файл: ${truncate(file, 90)}`);
+        if (file) details.push(at(lang, 'problemFile', { file: truncate(file, 90) }));
         const pack = text.match(/([^\s/\\:'"]+\.zip)/i)?.[1];
-        if (pack) details.push(`Пакет: ${pack}`);
+        if (pack) details.push(at(lang, 'packageName', { pack }));
         const packName = text.match(/(?:data|resource)\s?pack\s+['"]([^'"]+)['"]/i)?.[1];
-        if (packName) details.push(`Пакет: ${truncate(packName, 80)}`);
+        if (packName) details.push(at(lang, 'packageName', { pack: truncate(packName, 80) }));
       }
       break;
     }
@@ -323,7 +354,7 @@ function extractDetails(ruleId: string, evidence: Evidence[], env: EnvironmentIn
         const resource = text.match(
           /(?:Unable to (?:load|find|play) (?:unknown sound ?event|model|texture|sound|particle|shader)|Missing (?:model|texture|sound(?: event)?|particle))[:\s]+([a-z0-9_.-]+:[a-z0-9_./-]+)/i,
         );
-        if (resource?.[1]) details.push(`Ресурс: ${resource[1]}`);
+        if (resource?.[1]) details.push(at(lang, 'resource', { resource: resource[1] }));
       }
       break;
     }
@@ -338,19 +369,25 @@ function extractDetails(ruleId: string, evidence: Evidence[], env: EnvironmentIn
 /*  Основной разбор                                                    */
 /* ------------------------------------------------------------------ */
 
-function buildRuleIssue(match: RuleMatch, env: EnvironmentInfo, allLines: string[]): Issue {
+function buildRuleIssue(match: RuleMatch, env: EnvironmentInfo, allLines: string[], lang: Language): Issue {
   const { rule } = match;
+  const text = getRuleText(rule.id, lang, {
+    title: rule.title,
+    summary: rule.summary,
+    explanation: rule.explanation,
+    steps: rule.steps,
+  });
   return {
     id: rule.id,
     ruleId: rule.id,
-    title: rule.title,
+    title: text.title,
     category: rule.category,
     severity: rule.severity,
     confidence: rule.confidence,
-    summary: rule.summary,
-    explanation: rule.explanation,
-    steps: [...rule.steps],
-    details: extractDetails(rule.id, match.evidence, env, allLines),
+    summary: text.summary,
+    explanation: text.explanation,
+    steps: [...text.steps],
+    details: extractDetails(rule.id, match.evidence, env, allLines, lang),
     evidence: match.evidence,
     matchCount: match.count,
     tags: [...rule.tags],
@@ -391,6 +428,7 @@ function buildGenericExceptionIssues(
   lines: string[],
   levelByLine: Uint8Array,
   covered: Set<number>,
+  lang: Language,
 ): { issues: Issue[]; covered: Set<number> } {
   const groups = new Map<string, ExceptionGroup>();
 
@@ -421,28 +459,35 @@ function buildGenericExceptionIssues(
     .sort((a, b) => b.lineIndices.length - a.lineIndices.length || a.firstLineIndex - b.firstLineIndex)
     .slice(0, MAX_GENERIC_GROUPS);
 
+  const t = analyzerText(lang);
+  const base = {
+    title: t.genericRuTitle,
+    summary: t.genericRuSummaryNoMessage,
+    explanation: t.genericRuExplanation,
+    steps: [t.genericRuStep1, t.genericRuStep2, t.genericRuStep3],
+  };
+  const text = getRuleText('generic-exception', lang, base);
+
   const issues: Issue[] = selected.map((group, i) => {
     group.lineIndices.forEach((idx) => genericCovered.add(idx));
     const message = group.message.replace(/\s+/g, ' ').trim();
     return {
       id: `generic-exception-${i + 1}`,
       ruleId: 'generic-exception',
-      title: `Необработанное исключение: ${group.simpleName}`,
+      title: interpolate(text.title, { name: group.simpleName }),
       category: 'other',
       severity: 'error',
       confidence: 'low',
       summary: message
-        ? `В логе встретилось исключение ${group.simpleName}: ${truncate(message, 150)}`
-        : `В логе встретилось исключение ${group.simpleName}, не подошедшее под известные шаблоны.`,
-      explanation:
-        'Это исключение Java не совпало с типовыми шаблонами сбоев Minecraft. Обычно оно указывает на ошибку в конкретном моде, нестандартную ситуацию или на то, что проблема проявилась нестандартным образом.',
-      steps: [
-        'Найдите в уликах первую строку с этим исключением и посмотрите строки «Caused by» сразу под ней — там часто указан виновный мод или класс.',
-        'Обновите моды и загрузчик до версий для вашей сборки; временно отключите мод, который упоминается рядом.',
-        'Запустите ИИ-разбор: модель сможет разобрать нестандартное исключение по полному тексту лога.',
-      ],
+        ? at(lang, 'genericWithMessage', { name: group.simpleName, message: truncate(message, 150) })
+        : interpolate(text.summary, { name: group.simpleName }),
+      explanation: text.explanation,
+      steps: [...text.steps],
       details: uniqueStrings(
-        [`Исключение: ${group.fullClass}`, ...(message ? [`Сообщение: ${truncate(message, 220)}`] : [])],
+        [
+          at(lang, 'genericDetailException', { cls: group.fullClass }),
+          ...(message ? [at(lang, 'genericDetailMessage', { msg: truncate(message, 220) })] : []),
+        ],
         3,
       ),
       evidence: group.lineIndices.slice(0, 4).map((idx) => ({ line: idx + 1, text: evidenceText(lines[idx]) })),
@@ -454,17 +499,19 @@ function buildGenericExceptionIssues(
   return { issues, covered: genericCovered };
 }
 
-function buildUnrecognizedErrorIssue(lines: string[], lineIndices: number[]): Issue {
+function buildUnrecognizedErrorIssue(lines: string[], lineIndices: number[], lang: Language): Issue {
+  const fallback = FALLBACK.unrecognizedError;
+  const text = getRuleText('unrecognized-error', lang, fallback);
   return {
     id: 'unrecognized-error',
     ruleId: 'unrecognized-error',
-    title: FALLBACK.unrecognizedError.title,
-    category: FALLBACK.unrecognizedError.category,
-    severity: FALLBACK.unrecognizedError.severity,
+    title: text.title,
+    category: fallback.category,
+    severity: fallback.severity,
     confidence: 'low',
-    summary: FALLBACK.unrecognizedError.summary,
-    explanation: FALLBACK.unrecognizedError.explanation,
-    steps: [...FALLBACK.unrecognizedError.steps],
+    summary: text.summary,
+    explanation: text.explanation,
+    steps: [...text.steps],
     details: [],
     evidence: lineIndices.slice(0, 6).map((idx) => ({ line: idx + 1, text: evidenceText(lines[idx]) })),
     matchCount: lineIndices.length,
@@ -472,17 +519,19 @@ function buildUnrecognizedErrorIssue(lines: string[], lineIndices: number[]): Is
   };
 }
 
-function buildUnrecognizedWarningIssue(lines: string[], lineIndices: number[]): Issue {
+function buildUnrecognizedWarningIssue(lines: string[], lineIndices: number[], lang: Language): Issue {
+  const fallback = FALLBACK.unrecognizedWarning;
+  const text = getRuleText('unrecognized-warning', lang, fallback);
   return {
     id: 'unrecognized-warning',
     ruleId: 'unrecognized-warning',
-    title: FALLBACK.unrecognizedWarning.title,
-    category: FALLBACK.unrecognizedWarning.category,
-    severity: FALLBACK.unrecognizedWarning.severity,
+    title: text.title,
+    category: fallback.category,
+    severity: fallback.severity,
     confidence: 'low',
-    summary: FALLBACK.unrecognizedWarning.summary,
-    explanation: FALLBACK.unrecognizedWarning.explanation,
-    steps: [...FALLBACK.unrecognizedWarning.steps],
+    summary: text.summary,
+    explanation: text.explanation,
+    steps: [...text.steps],
     details: [],
     evidence: lineIndices.slice(0, 6).map((idx) => ({ line: idx + 1, text: evidenceText(lines[idx]) })),
     matchCount: lineIndices.length,
@@ -492,7 +541,7 @@ function buildUnrecognizedWarningIssue(lines: string[], lineIndices: number[]): 
 
 /* ---------- Оценка состояния ---------- */
 
-export function computeHealth(severityCounts: Record<Severity, number>): HealthInfo {
+export function computeHealth(severityCounts: Record<Severity, number>, lang: Language = 'ru'): HealthInfo {
   let penalty = 0;
   const add = (count: number, weight: number) => {
     for (let i = 0; i < count; i += 1) penalty += i === 0 ? weight : weight * 0.35;
@@ -504,18 +553,43 @@ export function computeHealth(severityCounts: Record<Severity, number>): HealthI
   const score = Math.max(0, Math.min(100, Math.round(100 - penalty)));
 
   if (severityCounts.critical > 0) {
-    return { score, level: 'critical', label: 'Критично', headline: 'Обнаружены критические проблемы' };
+    return {
+      score,
+      level: 'critical',
+      label: at(lang, 'healthCriticalLabel'),
+      headline: at(lang, 'healthCriticalHeadline'),
+    };
   }
   if (severityCounts.error > 0) {
-    return { score, level: 'warning', label: 'Требует внимания', headline: 'Есть ошибки, которые нужно исправить' };
+    return {
+      score,
+      level: 'warning',
+      label: at(lang, 'healthWarningLabel'),
+      headline: at(lang, 'healthWarningHeadline'),
+    };
   }
   if (severityCounts.warning > 0 || severityCounts.info > 0) {
     if (score >= 88) {
-      return { score, level: 'good', label: 'Есть замечания', headline: 'Серьёзных проблем не найдено' };
+      return {
+        score,
+        level: 'good',
+        label: at(lang, 'healthNotesLabel'),
+        headline: at(lang, 'healthNotesGoodHeadline'),
+      };
     }
-    return { score, level: 'warning', label: 'Есть замечания', headline: 'Есть предупреждения, требующие внимания' };
+    return {
+      score,
+      level: 'warning',
+      label: at(lang, 'healthNotesLabel'),
+      headline: at(lang, 'healthNotesWarnHeadline'),
+    };
   }
-  return { score: 100, level: 'good', label: 'Всё чисто', headline: 'Ошибок и предупреждений не найдено' };
+  return {
+    score: 100,
+    level: 'good',
+    label: at(lang, 'healthCleanLabel'),
+    headline: at(lang, 'healthCleanHeadline'),
+  };
 }
 
 function compareIssues(a: Issue, b: Issue): number {
@@ -528,7 +602,13 @@ function compareIssues(a: Issue, b: Issue): number {
 
 /* ---------- Публичная функция ---------- */
 
-export function analyzeLog(logText: string, fileName: string, fileSize?: number, now = Date.now()): LogAnalysis {
+export function analyzeLog(
+  logText: string,
+  fileName: string,
+  fileSize?: number,
+  now = Date.now(),
+  lang: Language = 'ru',
+): LogAnalysis {
   const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const normalized = logText.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const lines = normalized.split('\n');
@@ -587,7 +667,7 @@ export function analyzeLog(logText: string, fileName: string, fileSize?: number,
     const match = matches.get(rule.id);
     if (!match) continue;
     if (rule.supersededBy?.some((id) => foundIds.has(id))) continue;
-    ruleIssues.push(buildRuleIssue(match, env, lines));
+    ruleIssues.push(buildRuleIssue(match, env, lines, lang));
   }
 
   const covered = new Set<number>();
@@ -605,18 +685,18 @@ export function analyzeLog(logText: string, fileName: string, fileSize?: number,
   const hasSeriousRuleIssue = ruleIssues.some((issue) => issue.severity === 'critical' || issue.severity === 'error');
 
   if (!hasSeriousRuleIssue) {
-    const generic = buildGenericExceptionIssues(lines, levelByLine, covered);
+    const generic = buildGenericExceptionIssues(lines, levelByLine, covered, lang);
     generic.issues.forEach((issue) => issues.push(issue));
     generic.covered.forEach((idx) => covered.add(idx));
 
     const uncoveredErrors = errorLineIndices.filter((idx) => !covered.has(idx));
     if (uncoveredErrors.length > 0) {
-      issues.push(buildUnrecognizedErrorIssue(lines, uncoveredErrors));
+      issues.push(buildUnrecognizedErrorIssue(lines, uncoveredErrors, lang));
     }
   }
 
   if (issues.length === 0 && warningLineIndices.length > 0) {
-    issues.push(buildUnrecognizedWarningIssue(lines, warningLineIndices));
+    issues.push(buildUnrecognizedWarningIssue(lines, warningLineIndices, lang));
   }
 
   issues.sort(compareIssues);
@@ -628,7 +708,7 @@ export function analyzeLog(logText: string, fileName: string, fileSize?: number,
     for (const ev of issue.evidence) matchedLineSet.add(ev.line);
   }
 
-  const health = computeHealth(severityCounts);
+  const health = computeHealth(severityCounts, lang);
   const analyzedInMs = Math.max(0, Math.round(((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt) * 10) / 10);
 
   const stats: LogStats = {

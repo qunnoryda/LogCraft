@@ -1,5 +1,5 @@
 import { AlertTriangle, Box, Coffee, Layers, ListChecks, Monitor, Package, Sparkles } from 'lucide-react';
-import { formatNumber, pluralize } from '../lib/format';
+import { useI18n, type I18n } from '../i18n';
 import type { LogAnalysis } from '../types';
 
 interface OverviewProps {
@@ -12,28 +12,30 @@ interface OverviewProps {
 const RADIUS = 52;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
-function buildSummary(analysis: LogAnalysis): string {
+function buildSummary(analysis: LogAnalysis, i18n: I18n): string {
+  const { t, n } = i18n;
   const { issues, severityCounts, health } = analysis;
   if (issues.length === 0) {
-    return 'В логе нет строк с ошибками и предупреждениями. Если игра всё равно не запускается, проверьте, что выбран правильный файл, или запустите ИИ-разбор.';
+    return t('overview.summaryClean');
   }
   const first = issues[0];
   if (severityCounts.critical > 0) {
-    const count = severityCounts.critical;
-    return `Критических проблем: ${count}. Начните с «${first.title}» — скорее всего, именно она мешает игре запуститься или работать стабильно.`;
+    return t('overview.summaryCritical', { count: n(severityCounts.critical), title: first.title });
   }
   if (severityCounts.error > 0) {
-    return `Ошибок: ${severityCounts.error}. Главная из них — «${first.title}». Исправьте её первой, затем проверьте оставшиеся пункты.`;
+    return t('overview.summaryError', { count: n(severityCounts.error), title: first.title });
   }
   if (health.level === 'good') {
-    return 'Серьёзных ошибок нет. Найдены только предупреждения — обычно они не мешают игре, но могут указывать на мелкие неполадки.';
+    return t('overview.summaryGood');
   }
-  return 'Ошибок нет, но предупреждений довольно много. Стоит проверить их, если вы замечаете странное поведение игры.';
+  return t('overview.summaryWarnings');
 }
 
 export function Overview({ analysis, onImprove, improveLabel, aiStreaming }: OverviewProps) {
+  const i18n = useI18n();
+  const { t, n, plural } = i18n;
   const { health, severityCounts, stats, environment, issues } = analysis;
-  const summary = buildSummary(analysis);
+  const summary = buildSummary(analysis, i18n);
   const dashOffset = CIRCUMFERENCE * (1 - Math.max(0, Math.min(100, health.score)) / 100);
 
   const envChips: Array<{ key: string; icon: typeof Box; label: string; value: string; title?: string }> = [];
@@ -49,7 +51,7 @@ export function Overview({ analysis, onImprove, improveLabel, aiStreaming }: Ove
     envChips.push({
       key: 'loader',
       icon: Layers,
-      label: 'Загрузчик',
+      label: t('overview.loader'),
       value: `${environment.loader}${environment.loaderVersion ? ` ${environment.loaderVersion}` : ''}`,
     });
   }
@@ -60,13 +62,16 @@ export function Overview({ analysis, onImprove, improveLabel, aiStreaming }: Ove
     envChips.push({
       key: 'mods',
       icon: Package,
-      label: 'Моды',
-      value: environment.modsCount === 0 ? 'без модов' : pluralize(environment.modsCount, ['мод', 'мода', 'модов']),
+      label: t('overview.mods'),
+      value: environment.modsCount === 0 ? t('overview.modsNone') : plural(environment.modsCount, 'noun.mod'),
     });
   }
   if (environment.os) {
-    envChips.push({ key: 'os', icon: Monitor, label: 'Система', value: environment.os, title: environment.os });
+    envChips.push({ key: 'os', icon: Monitor, label: t('overview.system'), value: environment.os, title: environment.os });
   }
+
+  const analyzedFor =
+    stats.analyzedInMs < 1 ? t('overview.lessThanMs') : `${n(Math.round(stats.analyzedInMs))} ${t('common.ms')}`;
 
   return (
     <section className={`overview card health-${health.level}`} aria-labelledby="overview-headline" data-testid="overview">
@@ -74,7 +79,7 @@ export function Overview({ analysis, onImprove, improveLabel, aiStreaming }: Ove
         <div
           className="score-ring"
           role="img"
-          aria-label={`Оценка состояния лога: ${health.score} из 100. ${health.label}`}
+          aria-label={t('overview.scoreAria', { score: health.score, label: health.label })}
         >
           <svg viewBox="0 0 128 128" width="128" height="128" aria-hidden="true">
             <circle className="score-track" cx="64" cy="64" r={RADIUS} />
@@ -91,7 +96,7 @@ export function Overview({ analysis, onImprove, improveLabel, aiStreaming }: Ove
             <span className="score-num" data-testid="health-score">
               {health.score}
             </span>
-            <span className="score-den">из 100</span>
+            <span className="score-den">{t('overview.scoreOutOf')}</span>
           </div>
         </div>
 
@@ -107,9 +112,7 @@ export function Overview({ analysis, onImprove, improveLabel, aiStreaming }: Ove
               )}
               {health.label}
             </span>
-            <span className="overview-analyzed">
-              Проанализировано за {stats.analyzedInMs < 1 ? 'меньше 1 мс' : `${formatNumber(Math.round(stats.analyzedInMs))} мс`}
-            </span>
+            <span className="overview-analyzed">{t('overview.analyzedIn', { time: analyzedFor })}</span>
           </div>
           <h2 className="overview-headline" id="overview-headline">
             {health.headline}
@@ -134,40 +137,40 @@ export function Overview({ analysis, onImprove, improveLabel, aiStreaming }: Ove
       <div className="overview-bottom">
         <dl className="metrics">
           <div className="metric">
-            <dt>Проблем найдено</dt>
+            <dt>{t('overview.metricProblems')}</dt>
             <dd>
-              <strong>{issues.length}</strong>
+              <strong>{n(issues.length)}</strong>
               <span className="metric-note">
-                {issues.length === 0 ? 'чисто' : pluralize(issues.length, ['шаблон', 'шаблона', 'шаблонов'])}
+                {issues.length === 0 ? t('overview.metricClean') : plural(issues.length, 'noun.pattern')}
               </span>
             </dd>
           </div>
           <div className="metric">
-            <dt>Критических</dt>
+            <dt>{t('overview.metricCritical')}</dt>
             <dd>
-              <strong className={severityCounts.critical > 0 ? 'text-danger' : undefined}>{severityCounts.critical}</strong>
-              <span className="metric-note">ошибок</span>
+              <strong className={severityCounts.critical > 0 ? 'text-danger' : undefined}>{n(severityCounts.critical)}</strong>
+              <span className="metric-note">{t('overview.errorsNoun')}</span>
             </dd>
           </div>
           <div className="metric">
-            <dt>Ошибок в логе</dt>
+            <dt>{t('overview.metricErrors')}</dt>
             <dd>
-              <strong>{formatNumber(stats.errorLines)}</strong>
-              <span className="metric-note">{pluralize(stats.warningLines, ['предупреждение', 'предупреждения', 'предупреждений'])}</span>
+              <strong>{n(stats.errorLines)}</strong>
+              <span className="metric-note">{plural(stats.warningLines, 'noun.warning')}</span>
             </dd>
           </div>
           <div className="metric">
-            <dt>Строк в файле</dt>
+            <dt>{t('overview.metricLines')}</dt>
             <dd>
-              <strong>{formatNumber(stats.totalLines)}</strong>
-              <span className="metric-note">совпадений: {formatNumber(stats.matchedLines)}</span>
+              <strong>{n(stats.totalLines)}</strong>
+              <span className="metric-note">{t('overview.metricMatches', { count: n(stats.matchedLines) })}</span>
             </dd>
           </div>
         </dl>
 
         {envChips.length > 0 ? (
-          <div className="env-panel" aria-label="Окружение из лога">
-            <div className="env-label">Окружение</div>
+          <div className="env-panel" aria-label={t('overview.envAria')}>
+            <div className="env-label">{t('overview.envLabel')}</div>
             <div className="env-chips">
               {envChips.map((chip) => {
                 const Icon = chip.icon;

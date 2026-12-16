@@ -337,6 +337,21 @@ async function main() {
     includes((await page.textContent('[data-testid="connection-status"]')) || '', 'Доступно моделей: 4', 'Список моделей загружен напрямую из приложения');
     equal(await page.inputValue('[data-testid="model-input"]'), 'mock-1-ok', 'Модель подставлена автоматически');
 
+    // Выпадающий список моделей из нативного моста
+    await page.click('[data-testid="model-toggle"]');
+    await page.waitForSelector('[data-testid="model-dropdown"]');
+    equal(
+      await page.locator('[data-testid="model-dropdown"] [role="option"]').count(),
+      4,
+      'В выпадающем списке видны все 4 модели, полученные приложением',
+    );
+    await page.fill('[data-testid="model-input"]', 'mock-4');
+    await page.click('[data-testid="model-option-mock-4-empty"]');
+    equal(await page.inputValue('[data-testid="model-input"]'), 'mock-4-empty', 'Модель выбирается из списка в настольной версии');
+    await page.fill('[data-testid="model-input"]', '');
+    await page.click('[data-testid="model-option-mock-1-ok"]');
+    equal(await page.inputValue('[data-testid="model-input"]'), 'mock-1-ok', 'Модель для ИИ-разбора выбрана из списка');
+
     /* ================= 4. ИИ-стриминг ================= */
     section('4. Автозапуск ИИ и потоковый Markdown-ответ');
     await page.click('[data-testid="save-settings"]');
@@ -419,7 +434,20 @@ async function main() {
     const badRequests = requestedUrls.filter((u) => /^https?:\/\//i.test(u) && !u.startsWith('http://tauri.localhost/') && !u.startsWith('http://ipc.localhost/'));
     check(badRequests.length === 0, 'Интерфейс не обращается ни к локальным серверам, ни к провайдеру напрямую', badRequests.slice(0, 3).join(', '));
 
-    section('7. Чистота консоли');
+    section('7. Языки интерфейса в настольной версии');
+    await page.click('[data-testid="nav-settings"]');
+    await page.waitForSelector('[data-testid="settings-page"]');
+    await page.click('[data-testid="language-option-en"]');
+    await page.waitForFunction(() => document.documentElement.lang === 'en');
+    includes((await page.textContent('[data-testid="settings-page"] .page-title')) || '', 'Settings', 'Английский язык переключается сразу');
+    await page.click('[data-testid="language-option-zh"]');
+    await page.waitForFunction(() => document.documentElement.lang === 'zh-CN');
+    includes((await page.textContent('[data-testid="settings-page"] .page-title')) || '', '设置', 'Китайский язык переключается сразу');
+    await page.click('[data-testid="language-option-ru"]');
+    await page.waitForFunction(() => document.documentElement.lang === 'ru');
+    includes((await page.textContent('[data-testid="settings-page"] .page-title')) || '', 'Настройки', 'Русский язык возвращается');
+
+    section('8. Чистота консоли');
     const realErrors = consoleErrors.filter((e) => !/Failed to load resource: the server responded with a status of/.test(e));
     check(realErrors.length === 0, 'В консоли нет неожиданных ошибок', realErrors.slice(0, 5).join(' | '));
     check(pageErrors.length === 0, 'Нет необработанных исключений', pageErrors.slice(0, 5).join(' | '));

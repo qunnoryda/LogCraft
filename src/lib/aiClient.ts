@@ -1,4 +1,6 @@
-import type { AiMessage } from '../types';
+import { interpolate } from '../i18n/interpolate';
+import { MESSAGES, type MessageKey } from '../i18n/messages';
+import type { AiMessage, Language } from '../types';
 import {
   desktopAiChatAbort,
   desktopAiChatStart,
@@ -22,7 +24,12 @@ export interface AiConnectionPayload {
   model?: string;
 }
 
-async function readErrorResponse(response: Response): Promise<string> {
+function aiErrorText(lang: Language, key: MessageKey, params?: Record<string, string | number>): string {
+  const template = MESSAGES[lang][key] ?? MESSAGES.ru[key] ?? key;
+  return interpolate(template, params);
+}
+
+async function readErrorResponse(response: Response, lang: Language): Promise<string> {
   try {
     const text = await response.text();
     try {
@@ -32,9 +39,9 @@ async function readErrorResponse(response: Response): Promise<string> {
     } catch {
       // not JSON
     }
-    return text.slice(0, 300) || `Ошибка запроса (HTTP ${response.status})`;
+    return text.slice(0, 300) || aiErrorText(lang, 'aiError.requestFailed', { status: response.status });
   } catch {
-    return `Ошибка запроса (HTTP ${response.status})`;
+    return aiErrorText(lang, 'aiError.requestFailed', { status: response.status });
   }
 }
 
@@ -48,30 +55,34 @@ async function safeFetch(input: string, init: RequestInit, unavailableMessage: s
   }
 }
 
-const SERVER_UNAVAILABLE = 'Не удалось связаться с LogCraft. Перезапустите приложение и попробуйте снова.';
-
-const DESKTOP_REQUEST_FAILED =
-  'Не удалось выполнить запрос к ИИ. Проверьте подключение к интернету и повторите попытку.';
-
-function createAbortError(): Error {
-  if (typeof DOMException !== 'undefined') return new DOMException('Запрос отменён', 'AbortError');
-  const error = new Error('Запрос отменён');
+function createAbortError(lang: Language): Error {
+  const message = aiErrorText(lang, 'aiError.aborted');
+  if (typeof DOMException !== 'undefined') return new DOMException(message, 'AbortError');
+  const error = new Error(message);
   error.name = 'AbortError';
   return error;
 }
 
 /** Запрашивает список моделей у OpenAI-совместимого провайдера. */
-export async function fetchProviderModels(payload: AiConnectionPayload, signal?: AbortSignal): Promise<string[]> {
+export async function fetchProviderModels(
+  payload: AiConnectionPayload,
+  signal?: AbortSignal,
+  lang: Language = 'ru',
+): Promise<string[]> {
   if (isDesktopRuntime()) {
-    if (signal?.aborted) throw createAbortError();
+    if (signal?.aborted) throw createAbortError(lang);
     let result: LogCraftModelsResult;
     try {
-      result = await desktopAiModels({ baseUrl: payload.baseUrl.trim(), apiKey: payload.apiKey.trim() });
+      result = await desktopAiModels({
+        baseUrl: payload.baseUrl.trim(),
+        apiKey: payload.apiKey.trim(),
+        lang,
+      });
     } catch (error) {
-      if (signal?.aborted) throw createAbortError();
-      throw new AiRequestError(DESKTOP_REQUEST_FAILED);
+      if (signal?.aborted) throw createAbortError(lang);
+      throw new AiRequestError(aiErrorText(lang, 'aiError.desktopRequestFailed'));
     }
-    if (signal?.aborted) throw createAbortError();
+    if (signal?.aborted) throw createAbortError(lang);
     if (!result.ok) throw new AiRequestError(result.message, result.status);
     const models = Array.isArray(result.models) ? result.models.filter((m): m is string => typeof m === 'string') : [];
     return [...new Set(models)].sort((a, b) => a.localeCompare(b));
@@ -82,14 +93,14 @@ export async function fetchProviderModels(payload: AiConnectionPayload, signal?:
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ baseUrl: payload.baseUrl.trim(), apiKey: payload.apiKey.trim() }),
+      body: JSON.stringify({ baseUrl: payload.baseUrl.trim(), apiKey: payload.apiKey.trim(), lang }),
       signal,
     },
-    SERVER_UNAVAILABLE,
+    aiErrorText(lang, 'aiError.serverUnavailable'),
   );
 
   if (!response.ok) {
-    throw new AiRequestError(await readErrorResponse(response), response.status);
+    throw new AiRequestError(await readErrorResponse(response, lang), response.status);
   }
 
   const data = (await response.json()) as { models?: unknown };
@@ -100,6 +111,7 @@ export async function fetchProviderModels(payload: AiConnectionPayload, signal?:
 export interface StreamChatPayload extends AiConnectionPayload {
   model: string;
   messages: AiMessage[];
+  lang?: Language;
 }
 
 export interface StreamChatHandlers {
@@ -110,12 +122,13 @@ export interface StreamChatHandlers {
 /** Отправляет запрос к ИИ и читает потоковый ответ. */
 export async function streamChat(payload: StreamChatPayload, handlers: StreamChatHandlers): Promise<void> {
   const { onDelta, signal } = handlers;
+  const lang: Language = payload.lang ?? 'ru';
 
   // Настольное приложение: запрос выполняет нативный процесс, события приходят через канал Tauri.
   if (isDesktopRuntime()) {
     await new Promise<void>((resolve, reject) => {
       if (signal?.aborted) {
-        reject(createAbortError());
+        reject(createAbortError(lang));
         return;
       }
       const requestId = `chat-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
@@ -129,7 +142,7 @@ export async function streamChat(payload: StreamChatPayload, handlers: StreamCha
         if (settled) return;
         settled = true;
         cleanup();
-        reject(createAbortError());
+        reject(createAbortError(lang));
       };
       signal?.addEventListener('abort', handleAbort, { once: true });
 
@@ -141,6 +154,7 @@ export async function streamChat(payload: StreamChatPayload, handlers: StreamCha
             apiKey: payload.apiKey.trim(),
             model: payload.model.trim(),
             messages: payload.messages,
+            lang,
           },
           (event) => {
             if (settled) return;
@@ -149,7 +163,7 @@ export async function streamChat(payload: StreamChatPayload, handlers: StreamCha
             } else if (event.type === 'error') {
               settled = true;
               cleanup();
-              reject(new AiRequestError(event.message || 'Не удалось получить ответ от ИИ.'));
+              reject(new AiRequestError(event.message || aiErrorText(lang, 'aiError.noAnswer')));
             } else if (event.type === 'done') {
               settled = true;
               cleanup();
@@ -161,7 +175,11 @@ export async function streamChat(payload: StreamChatPayload, handlers: StreamCha
         if (settled) return;
         settled = true;
         cleanup();
-        reject(error instanceof Error ? error : new AiRequestError(DESKTOP_REQUEST_FAILED));
+        reject(
+          error instanceof Error
+            ? error
+            : new AiRequestError(aiErrorText(lang, 'aiError.desktopRequestFailed')),
+        );
       }
     });
     return;
@@ -177,14 +195,15 @@ export async function streamChat(payload: StreamChatPayload, handlers: StreamCha
         apiKey: payload.apiKey.trim(),
         model: payload.model.trim(),
         messages: payload.messages,
+        lang,
       }),
       signal,
     },
-    SERVER_UNAVAILABLE,
+    aiErrorText(lang, 'aiError.serverUnavailable'),
   );
 
   if (!response.ok) {
-    throw new AiRequestError(await readErrorResponse(response), response.status);
+    throw new AiRequestError(await readErrorResponse(response, lang), response.status);
   }
 
   const contentType = response.headers.get('content-type') ?? '';
@@ -196,7 +215,7 @@ export async function streamChat(payload: StreamChatPayload, handlers: StreamCha
     return;
   }
 
-  if (!response.body) throw new AiRequestError('Сервер не вернул поток данных.');
+  if (!response.body) throw new AiRequestError(aiErrorText(lang, 'aiError.noStream'));
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8');
@@ -223,7 +242,7 @@ export async function streamChat(payload: StreamChatPayload, handlers: StreamCha
       onDelta(event.text);
     } else if (event.type === 'error') {
       finished = true;
-      throw new AiRequestError(event.message || 'Не удалось получить ответ от ИИ.');
+      throw new AiRequestError(event.message || aiErrorText(lang, 'aiError.noAnswer'));
     } else if (event.type === 'done') {
       finished = true;
     }

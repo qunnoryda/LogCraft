@@ -81,6 +81,7 @@ export interface LogAnalysis {
 
 export type ThemeId = 'dark' | 'light' | 'midnight' | 'system';
 export type ResolvedTheme = 'dark' | 'light' | 'midnight';
+export type Language = 'ru' | 'en' | 'zh';
 
 export type ProviderId = 'openai' | 'openrouter' | 'deepseek' | 'groq' | 'ollama' | 'custom';
 
@@ -93,6 +94,7 @@ export interface ConnectionSettings {
 export interface Settings {
   version: 1;
   theme: ThemeId;
+  language: Language;
   provider: ProviderId;
   connections: Record<ProviderId, ConnectionSettings>;
   /** Сколько символов лога максимум отправлять ИИ. */

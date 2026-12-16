@@ -15,9 +15,9 @@ import {
   Square,
   WandSparkles,
 } from 'lucide-react';
-import { getProvider } from '../data/providers';
+import { getProvider, localizeProvider } from '../data/providers';
+import { useI18n } from '../i18n';
 import { formatContextChars, getConnection, isAiConfigured } from '../lib/settings';
-import { formatDuration, formatNumber } from '../lib/format';
 import { buildAiMessages } from '../lib/prompt';
 import type { AiState, LogAnalysis, Settings } from '../types';
 import type { ToastKind } from './Toasts';
@@ -83,18 +83,19 @@ function AiMarkdown({ content }: { content: string }) {
 }
 
 export function AiPanel({ analysis, ai, settings, onRun, onStop, onOpenSettings, onNotify }: AiPanelProps) {
+  const { t, lang, n, duration: formatDur } = useI18n();
   const built = useMemo(
-    () => buildAiMessages(analysis, settings.aiContextChars),
-    [analysis, settings.aiContextChars],
+    () => buildAiMessages(analysis, settings.aiContextChars, lang),
+    [analysis, settings.aiContextChars, lang],
   );
   const configured = isAiConfigured(settings);
   const connection = getConnection(settings, settings.provider);
-  const preset = getProvider(settings.provider);
+  const preset = localizeProvider(getProvider(settings.provider), lang);
 
   const handleCopy = async () => {
     const ok = await copyToClipboard(ai.content);
-    if (ok) onNotify('success', 'ИИ-разбор скопирован в буфер обмена.');
-    else onNotify('error', 'Не удалось скопировать текст. Выделите его вручную.');
+    if (ok) onNotify('success', t('aiPanel.copied'));
+    else onNotify('error', t('aiPanel.copyFailed'));
   };
 
   if (ai.status === 'idle') {
@@ -103,23 +104,20 @@ export function AiPanel({ analysis, ai, settings, onRun, onStop, onOpenSettings,
         <div className="ai-intro-copy">
           <span className="eyebrow">
             <Sparkles size={14} aria-hidden="true" />
-            ИИ-разбор
+            {t('app.tabAi')}
           </span>
           <h2 className="ai-intro-title" id="ai-intro-title">
-            Второе мнение от языковой модели
+            {t('aiPanel.introTitle')}
           </h2>
-          <p className="ai-intro-text">
-            Локальный движок уже разобрал лог по шаблонам. ИИ посмотрит на контекст целиком, проверит его выводы, найдёт
-            первопричину и составит понятный план исправления.
-          </p>
+          <p className="ai-intro-text">{t('aiPanel.introText')}</p>
           <ul className="ai-feature-list">
             <li className="ai-feature">
               <span className="ai-feature-icon" aria-hidden="true">
                 <WandSparkles size={17} />
               </span>
               <span>
-                <strong>Проверит локальный разбор.</strong> Если движок ошибся или что-то упустил, модель скажет об этом
-                прямо.
+                <strong>{t('aiPanel.feature1Bold')}</strong>
+                {t('aiPanel.feature1Rest')}
               </span>
             </li>
             <li className="ai-feature">
@@ -127,8 +125,8 @@ export function AiPanel({ analysis, ai, settings, onRun, onStop, onOpenSettings,
                 <Sparkles size={17} />
               </span>
               <span>
-                <strong>Объяснит простыми словами.</strong> Что именно сломалось, какие строки лога это подтверждают и
-                почему.
+                <strong>{t('aiPanel.feature2Bold')}</strong>
+                {t('aiPanel.feature2Rest')}
               </span>
             </li>
             <li className="ai-feature">
@@ -136,26 +134,30 @@ export function AiPanel({ analysis, ai, settings, onRun, onStop, onOpenSettings,
                 <CircleCheck size={17} />
               </span>
               <span>
-                <strong>Даст пошаговый план.</strong> От самых безопасных действий к запасным вариантам — с указанием,
-                какого результата ждать.
+                <strong>{t('aiPanel.feature3Bold')}</strong>
+                {t('aiPanel.feature3Rest')}
               </span>
             </li>
           </ul>
           <div className="ai-send-note">
             <ShieldCheck size={18} aria-hidden="true" />
             <p>
-              <strong>Что уйдёт в запрос:</strong> локальный разбор, статистика и{' '}
+              <strong>{t('aiPanel.sendNoteBold')}</strong>
+              {t('aiPanel.sendNoteBefore')}
               {built.excerpt.truncated
-                ? `начало и конец лога (${formatNumber(built.excerpt.includedChars)} символов из ${formatNumber(built.excerpt.originalChars)}; середина не отправляется)`
-                : `лог целиком (${formatNumber(built.excerpt.includedChars)} символов)`}
-              . Запрос отправляется только после нажатия кнопки.
+                ? t('aiPanel.sentTruncated', {
+                    included: n(built.excerpt.includedChars),
+                    original: n(built.excerpt.originalChars),
+                  })
+                : t('aiPanel.sentFull', { included: n(built.excerpt.includedChars) })}
+              {t('aiPanel.sendNoteAfter')}
             </p>
           </div>
         </div>
 
         <div className="ai-launch-card">
           <div className="ai-launch-glow" aria-hidden="true" />
-          <div className="ai-launch-label">Выбранное подключение</div>
+          <div className="ai-launch-label">{t('aiPanel.launchLabel')}</div>
           <div className="ai-provider">
             <span className="provider-mark provider-mark-lg" aria-hidden="true">
               {preset.mark}
@@ -168,25 +170,33 @@ export function AiPanel({ analysis, ai, settings, onRun, onStop, onOpenSettings,
 
           <dl className="ai-launch-rows">
             <div className="ai-row">
-              <dt>Модель</dt>
-              <dd className="mono">{connection.model || 'не выбрана'}</dd>
+              <dt>{t('aiPanel.model')}</dt>
+              <dd className="mono">{connection.model || t('aiPanel.notSelected')}</dd>
             </div>
             <div className="ai-row">
-              <dt>Лимит лога</dt>
-              <dd>{formatContextChars(settings.aiContextChars)} символов</dd>
-            </div>
-            <div className="ai-row">
-              <dt>Передаётся</dt>
+              <dt>{t('aiPanel.logLimit')}</dt>
               <dd>
-                {formatNumber(built.excerpt.includedChars)} симв. · {built.excerpt.truncated ? 'начало и конец' : 'весь лог'}
+                {formatContextChars(settings.aiContextChars, lang)} {t('aiPanel.chars')}
               </dd>
             </div>
             <div className="ai-row">
-              <dt>Окружение</dt>
+              <dt>{t('aiPanel.sending')}</dt>
               <dd>
-                {[analysis.environment.minecraftVersion ? `Minecraft ${analysis.environment.minecraftVersion}` : null, analysis.environment.loader]
+                {n(built.excerpt.includedChars)} {t('aiPanel.charsAbbr')} ·{' '}
+                {built.excerpt.truncated ? t('aiPanel.headTail') : t('aiPanel.wholeLog')}
+              </dd>
+            </div>
+            <div className="ai-row">
+              <dt>{t('aiPanel.environment')}</dt>
+              <dd>
+                {[
+                  analysis.environment.minecraftVersion
+                    ? `Minecraft ${analysis.environment.minecraftVersion}`
+                    : null,
+                  analysis.environment.loader,
+                ]
                   .filter(Boolean)
-                  .join(' · ') || 'не определено'}
+                  .join(' · ') || t('aiPanel.envUndefined')}
               </dd>
             </div>
           </dl>
@@ -194,25 +204,23 @@ export function AiPanel({ analysis, ai, settings, onRun, onStop, onOpenSettings,
           {configured ? (
             <button type="button" className="btn btn-ai btn-lg btn-block" onClick={onRun} data-testid="ai-run-intro">
               <Sparkles size={18} aria-hidden="true" />
-              Запустить ИИ-разбор
+              {t('aiPanel.run')}
             </button>
           ) : (
             <div className="ai-not-configured">
               <p>
                 <CircleAlert size={16} aria-hidden="true" />
-                ИИ пока не настроен: добавьте API-ключ и проверьте модель.
+                {t('aiPanel.notConfigured')}
               </p>
               <button type="button" className="btn btn-secondary btn-block" onClick={onOpenSettings} data-testid="ai-configure">
                 <KeyRound size={17} aria-hidden="true" />
-                Настроить ИИ
+                {t('aiPanel.configure')}
               </button>
             </div>
           )}
 
           <p className="ai-launch-foot">
-            {configured
-              ? 'Запрос уходит напрямую выбранному провайдеру. API-ключ хранится только на этом компьютере.'
-              : 'После сохранения ключа ИИ-разбор запустится автоматически.'}
+            {configured ? t('aiPanel.footConfigured') : t('aiPanel.footNotConfigured')}
           </p>
         </div>
       </section>
@@ -220,9 +228,8 @@ export function AiPanel({ analysis, ai, settings, onRun, onStop, onOpenSettings,
   }
 
   const isStreaming = ai.status === 'streaming';
-  const providerInfo = getProvider(ai.provider ?? settings.provider);
-  const duration =
-    ai.startedAt && ai.finishedAt ? formatDuration(Math.max(0, ai.finishedAt - ai.startedAt)) : null;
+  const providerInfo = localizeProvider(getProvider(ai.provider ?? settings.provider), lang);
+  const elapsed = ai.startedAt && ai.finishedAt ? formatDur(Math.max(0, ai.finishedAt - ai.startedAt)) : null;
   const hasContent = ai.content.trim().length > 0;
 
   return (
@@ -234,7 +241,7 @@ export function AiPanel({ analysis, ai, settings, onRun, onStop, onOpenSettings,
           </span>
           <div className="ai-result-titles">
             <h2 className="ai-result-title" id="ai-result-title">
-              ИИ-разбор лога
+              {t('aiPanel.resultTitle')}
             </h2>
             <p className="ai-result-sub">
               {providerInfo.name}
@@ -244,7 +251,7 @@ export function AiPanel({ analysis, ai, settings, onRun, onStop, onOpenSettings,
                   <span className="mono">{ai.model}</span>
                 </>
               ) : null}
-              {duration ? ` · ${duration}` : null}
+              {elapsed ? ` · ${elapsed}` : null}
             </p>
           </div>
         </div>
@@ -253,40 +260,40 @@ export function AiPanel({ analysis, ai, settings, onRun, onStop, onOpenSettings,
             {isStreaming ? (
               <>
                 <LoaderCircle size={14} className="spin" aria-hidden="true" />
-                Генерирует…
+                {t('aiPanel.statusGenerating')}
               </>
             ) : ai.status === 'done' ? (
               <>
                 <CheckCheck size={14} aria-hidden="true" />
-                Готово
+                {t('aiPanel.statusDone')}
               </>
             ) : ai.status === 'stopped' ? (
               <>
                 <Square size={13} aria-hidden="true" />
-                Остановлено
+                {t('aiPanel.statusStopped')}
               </>
             ) : (
               <>
                 <CircleAlert size={14} aria-hidden="true" />
-                Ошибка
+                {t('aiPanel.statusError')}
               </>
             )}
           </span>
           {hasContent ? (
             <button type="button" className="btn btn-secondary btn-sm" onClick={handleCopy} data-testid="ai-copy">
               <Copy size={15} aria-hidden="true" />
-              Копировать
+              {t('common.copy')}
             </button>
           ) : null}
           {isStreaming ? (
             <button type="button" className="btn btn-secondary btn-sm" onClick={onStop} data-testid="ai-stop">
               <Square size={13} aria-hidden="true" />
-              Остановить
+              {t('aiPanel.stop')}
             </button>
           ) : (
             <button type="button" className="btn btn-secondary btn-sm" onClick={onRun} data-testid="ai-rerun">
               <RotateCcw size={15} aria-hidden="true" />
-              Повторить
+              {t('aiPanel.retry')}
             </button>
           )}
         </div>
@@ -299,10 +306,8 @@ export function AiPanel({ analysis, ai, settings, onRun, onStop, onOpenSettings,
               <Sparkles size={22} />
             </span>
             <div>
-              <div className="ai-thinking-title">Модель читает лог и готовит разбор…</div>
-              <div className="ai-thinking-sub">
-                Обычно это занимает от нескольких секунд до полуминуты. Ответ появится здесь по мере генерации.
-              </div>
+              <div className="ai-thinking-title">{t('aiPanel.thinkingTitle')}</div>
+              <div className="ai-thinking-sub">{t('aiPanel.thinkingSub')}</div>
             </div>
             <span className="thinking-dots" aria-hidden="true">
               <i />
@@ -318,16 +323,16 @@ export function AiPanel({ analysis, ai, settings, onRun, onStop, onOpenSettings,
               <CircleAlert size={20} />
             </span>
             <div>
-              <div className="ai-error-title">Не удалось получить ИИ-разбор</div>
-              <p className="ai-error-text">{ai.error || 'Произошла неизвестная ошибка при обращении к провайдеру.'}</p>
+              <div className="ai-error-title">{t('aiPanel.errorTitle')}</div>
+              <p className="ai-error-text">{ai.error || t('aiPanel.errorUnknown')}</p>
               <div className="ai-error-actions">
                 <button type="button" className="btn btn-primary btn-sm" onClick={onRun}>
                   <RotateCcw size={15} aria-hidden="true" />
-                  Попробовать снова
+                  {t('aiPanel.tryAgain')}
                 </button>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenSettings}>
                   <KeyRound size={15} aria-hidden="true" />
-                  Проверить настройки
+                  {t('aiPanel.checkSettings')}
                 </button>
               </div>
             </div>
@@ -337,16 +342,14 @@ export function AiPanel({ analysis, ai, settings, onRun, onStop, onOpenSettings,
         {ai.status === 'stopped' ? (
           <div className="ai-stopped-note" role="status">
             <Square size={14} aria-hidden="true" />
-            {hasContent
-              ? 'Генерация остановлена. Ниже — то, что модель успела написать.'
-              : 'Генерация остановлена до появления текста.'}
+            {hasContent ? t('aiPanel.stoppedWithContent') : t('aiPanel.stoppedEmpty')}
           </div>
         ) : null}
 
         {ai.status === 'streaming' && hasContent ? (
           <div className="ai-streaming-note" role="status">
             <LoaderCircle size={14} className="spin" aria-hidden="true" />
-            Ответ печатается… Текст ниже уже можно читать.
+            {t('aiPanel.streamingNote')}
           </div>
         ) : null}
 
@@ -361,8 +364,7 @@ export function AiPanel({ analysis, ai, settings, onRun, onStop, onOpenSettings,
       {hasContent ? (
         <footer className="ai-foot-note">
           <Info size={15} aria-hidden="true" />
-          Ответ сгенерирован языковой моделью и может содержать неточности. Перед удалением файлов или мира сделайте
-          резервную копию.
+          {t('aiPanel.disclaimer')}
         </footer>
       ) : null}
     </section>

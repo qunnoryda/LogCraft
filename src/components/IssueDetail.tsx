@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { CircleAlert, Eye, Info, Lightbulb, ListChecks, ShieldAlert } from 'lucide-react';
-import { CATEGORY_LABELS, CONFIDENCE_LABELS, SEVERITY_LABELS } from '../data/rules';
-import { formatNumber } from '../lib/format';
+import { useI18n } from '../i18n';
+import { categoryLabel, confidenceLabel, severityLabel } from '../i18n/labels';
 import type { Issue } from '../types';
 
 interface IssueDetailProps {
@@ -25,6 +25,7 @@ function renderWithInlineCode(text: string): ReactNode[] {
 }
 
 export function IssueDetail({ issue, onOpenRaw }: IssueDetailProps) {
+  const { t, lang, n } = useI18n();
   const lowConfidence = issue.confidence === 'low';
   return (
     <article className={`detail-card card sev-${issue.severity}`} id="issue-detail" data-testid="issue-detail">
@@ -32,14 +33,16 @@ export function IssueDetail({ issue, onOpenRaw }: IssueDetailProps) {
         <div className="detail-badges">
           <span className={`badge badge-sev is-${issue.severity}`}>
             <span className={`sev-dot is-${issue.severity}`} aria-hidden="true" />
-            {SEVERITY_LABELS[issue.severity]}
+            {severityLabel(lang, issue.severity)}
           </span>
-          <span className="badge badge-neutral">{CATEGORY_LABELS[issue.category]}</span>
+          <span className="badge badge-neutral">{categoryLabel(lang, issue.category)}</span>
           <span className={`badge badge-confidence is-${issue.confidence}`}>
-            Уверенность: {CONFIDENCE_LABELS[issue.confidence].toLowerCase()}
+            {t('detail.confidence', { level: confidenceLabel(lang, issue.confidence).toLowerCase() })}
           </span>
           {issue.matchCount > 1 ? (
-            <span className="badge badge-neutral">Совпадений в логе: {formatNumber(issue.matchCount)}</span>
+            <span className="badge badge-neutral">
+              {t('detail.matches', { count: n(issue.matchCount) })}
+            </span>
           ) : null}
         </div>
         <h2 className="detail-title">{issue.title}</h2>
@@ -47,10 +50,10 @@ export function IssueDetail({ issue, onOpenRaw }: IssueDetailProps) {
       </header>
 
       {issue.details.length > 0 ? (
-        <section className="facts-box" aria-label="Что удалось выяснить из лога">
+        <section className="facts-box" aria-label={t('detail.facts')}>
           <div className="facts-title">
             <Lightbulb size={16} aria-hidden="true" />
-            Что удалось выяснить из лога
+            {t('detail.facts')}
           </div>
           <ul className="facts-list">
             {issue.details.map((detail, index) => (
@@ -66,7 +69,7 @@ export function IssueDetail({ issue, onOpenRaw }: IssueDetailProps) {
       <section className="detail-section">
         <h3 className="section-label">
           <Info size={16} aria-hidden="true" />
-          Почему это происходит
+          {t('detail.why')}
         </h3>
         <p className="prose">{issue.explanation}</p>
       </section>
@@ -76,9 +79,9 @@ export function IssueDetail({ issue, onOpenRaw }: IssueDetailProps) {
           <div className="section-label-row">
             <h3 className="section-label">
               <CircleAlert size={16} aria-hidden="true" />
-              Улики в логе
+              {t('detail.evidence')}
             </h3>
-            <span className="section-hint">Нажмите на строку, чтобы открыть её в исходном логе</span>
+            <span className="section-hint">{t('detail.evidenceHint')}</span>
           </div>
           <div className="evidence-list">
             {issue.evidence.map((item) => (
@@ -87,10 +90,10 @@ export function IssueDetail({ issue, onOpenRaw }: IssueDetailProps) {
                 type="button"
                 className="evidence-item"
                 onClick={() => onOpenRaw(item.line)}
-                aria-label={`Открыть строку ${item.line} в исходном логе: ${item.text}`}
+                aria-label={t('detail.evidenceAria', { line: item.line, text: item.text })}
                 data-testid={`evidence-${item.line}`}
               >
-                <span className="evidence-line mono">строка {formatNumber(item.line)}</span>
+                <span className="evidence-line mono">{t('detail.evidenceLine', { line: n(item.line) })}</span>
                 <code className="evidence-code">{item.text}</code>
                 <span className="evidence-open" aria-hidden="true">
                   <Eye size={16} />
@@ -100,8 +103,10 @@ export function IssueDetail({ issue, onOpenRaw }: IssueDetailProps) {
           </div>
           {issue.matchCount > issue.evidence.length ? (
             <p className="evidence-more">
-              Показаны первые {issue.evidence.length} совпадений из {formatNumber(issue.matchCount)}. Остальные можно найти
-              в исходном логе.
+              {t('detail.evidenceMore', {
+                shown: n(issue.evidence.length),
+                total: n(issue.matchCount),
+              })}
             </p>
           ) : null}
         </section>
@@ -110,7 +115,7 @@ export function IssueDetail({ issue, onOpenRaw }: IssueDetailProps) {
       <section className="detail-section">
         <h3 className="section-label">
           <ListChecks size={16} aria-hidden="true" />
-          Что делать
+          {t('detail.steps')}
         </h3>
         <ol className="steps">
           {issue.steps.map((step, index) => (
@@ -127,10 +132,7 @@ export function IssueDetail({ issue, onOpenRaw }: IssueDetailProps) {
       {lowConfidence ? (
         <div className="confidence-note" role="note">
           <ShieldAlert size={18} aria-hidden="true" />
-          <p>
-            Правило сработало по общему шаблону, поэтому возможны неточности. Проверьте улики вручную или запустите
-            ИИ-разбор — модель посмотрит на контекст вокруг ошибки.
-          </p>
+          <p>{t('detail.lowConfidence')}</p>
         </div>
       ) : null}
     </article>

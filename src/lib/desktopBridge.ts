@@ -14,16 +14,21 @@ export function isDesktopRuntime(): boolean {
   return inDesktop;
 }
 
-const BRIDGE_FAILED =
-  'Не удалось выполнить запрос к ИИ. Проверьте подключение к интернету и повторите попытку.';
+const BRIDGE_FAILED: Record<string, string> = {
+  ru: 'Не удалось выполнить запрос к ИИ. Проверьте подключение к интернету и повторите попытку.',
+  en: 'Could not complete the AI request. Check your internet connection and try again.',
+  zh: '无法完成 AI 请求。请检查网络连接后重试。',
+};
 
 export async function desktopAiModels(payload: {
   baseUrl: string;
   apiKey: string;
+  lang?: string;
 }): Promise<LogCraftModelsResult> {
   return invoke<LogCraftModelsResult>('ai_models', {
     base_url: payload.baseUrl,
     api_key: payload.apiKey,
+    lang: payload.lang ?? 'ru',
   });
 }
 
@@ -34,6 +39,7 @@ export function desktopAiChatStart(
     apiKey: string;
     model: string;
     messages: Array<{ role: string; content: string }>;
+    lang?: string;
   },
   onEvent: (event: LogCraftAiChatEvent) => void,
 ): void {
@@ -42,7 +48,8 @@ export function desktopAiChatStart(
     onEvent(event);
   };
   invoke<void>('ai_chat_start', { id: requestId, payload, channel }).catch((error: unknown) => {
-    const message = typeof error === 'string' && error.trim() ? error : BRIDGE_FAILED;
+    const message =
+      typeof error === 'string' && error.trim() ? error : BRIDGE_FAILED[payload.lang ?? 'ru'] ?? BRIDGE_FAILED.ru;
     onEvent({ type: 'error', message });
   });
 }

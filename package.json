@@ -12,7 +12,10 @@
     "diagnostics",
     "tauri",
     "react",
-    "russian"
+    "russian",
+    "english",
+    "chinese",
+    "i18n"
   ],
   "type": "module",
   "scripts": {

@@ -135,7 +135,12 @@ async function handleModels(req, res) {
   };
   res.on('close', onClose);
   try {
-    const models = await requestModels({ baseUrl: body.baseUrl, apiKey: body.apiKey, signal: controller.signal });
+    const models = await requestModels({
+      baseUrl: body.baseUrl,
+      apiKey: body.apiKey,
+      lang: body.lang,
+      signal: controller.signal,
+    });
     if (res.destroyed || res.writableEnded) return;
     sendJson(res, 200, { models });
   } catch (error) {

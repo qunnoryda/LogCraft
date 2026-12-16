@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent as ReactDragEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent } from 'react';
 import {
   Activity,
   CircleAlert,
@@ -25,9 +25,10 @@ import { SettingsPage } from './components/SettingsPage';
 import { Sidebar } from './components/Sidebar';
 import { Toasts, type ToastItem, type ToastKind } from './components/Toasts';
 import type { SampleLog } from './data/samples';
+import { HTML_LANG, I18nProvider, createI18n } from './i18n';
 import { streamChat } from './lib/aiClient';
 import { analyzeLog } from './lib/analyzer';
-import { formatBytes, formatDateTime, pluralize, shortenFileName } from './lib/format';
+import { shortenFileName } from './lib/format';
 import { buildAiMessages } from './lib/prompt';
 import {
   getConnection,
@@ -37,7 +38,7 @@ import {
   resolveTheme,
   saveSettingsToStorage,
 } from './lib/settings';
-import type { AiState, LogAnalysis, PageId, Settings, ThemeId } from './types';
+import type { AiState, Language, LogAnalysis, PageId, Settings, ThemeId } from './types';
 
 const MAX_LOG_BYTES = 8 * 1024 * 1024;
 const EMPTY_AI: AiState = { status: 'idle', content: '' };
@@ -76,6 +77,10 @@ export default function App() {
   const toastIdRef = useRef(0);
   const toastTimersRef = useRef<Map<number, number>>(new Map());
   const dragDepthRef = useRef(0);
+
+  const lang = settings.language;
+  const i18n = useMemo(() => createI18n(lang), [lang]);
+  const { t, n, plural, bytes, dateTime } = i18n;
 
   /* ---------------- Уведомления ---------------- */
 
@@ -126,17 +131,32 @@ export default function App() {
   }, [effectiveTheme]);
 
   useEffect(() => {
+    document.documentElement.lang = HTML_LANG[lang] ?? lang;
+  }, [lang]);
+
+  useEffect(() => {
     document.title =
       page === 'settings'
-        ? 'Настройки — LogCraft'
+        ? t('app.titleSettings')
         : analysis
           ? `${analysis.fileName} — LogCraft`
-          : 'LogCraft — диагностика логов Minecraft';
-  }, [page, analysis]);
+          : t('app.titleEmpty');
+  }, [page, analysis, lang, t]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   }, [page, analysis?.id]);
+
+  /* ---------------- Пересборка анализа при смене языка ---------------- */
+
+  const prevLangRef = useRef(lang);
+  useEffect(() => {
+    if (prevLangRef.current === lang) return;
+    prevLangRef.current = lang;
+    setAnalysis((prev) =>
+      prev ? analyzeLog(prev.logText, prev.fileName, prev.fileSize, prev.analyzedAt, lang) : prev,
+    );
+  }, [lang]);
 
   /* ---------------- Очистка при закрытии ---------------- */
 
@@ -193,20 +213,20 @@ export default function App() {
     (rawText: string, fileName: string, fileSize?: number): boolean => {
       const text = rawText.replace(/^\uFEFF/, '');
       if (!text.trim()) {
-        notify('error', 'Лог пустой: в файле нет текста для анализа.');
+        notify('error', t('app.toastEmptyLog'));
         return false;
       }
       const size = fileSize ?? new Blob([text]).size;
       if (size > MAX_LOG_BYTES) {
-        notify('error', 'Файл больше 8 МБ. Уменьшите лог или выберите файл до 8 МБ.');
+        notify('error', t('app.toastTooBig'));
         return false;
       }
 
       let result: LogAnalysis;
       try {
-        result = analyzeLog(text, fileName, size);
+        result = analyzeLog(text, fileName, size, Date.now(), lang);
       } catch {
-        notify('error', 'Не удалось разобрать лог. Убедитесь, что это обычный текстовый файл.');
+        notify('error', t('app.toastAnalyzeFailed'));
         return false;
       }
 
@@ -218,27 +238,27 @@ export default function App() {
       setPendingAi(false);
       setModal(null);
       if (result.issues.length === 0) {
-        notify('success', 'Анализ готов: проблем не найдено.');
+        notify('success', t('app.toastClean'));
       } else {
         notify(
           'info',
-          `Анализ готов: ${pluralize(result.issues.length, ['найдена проблема', 'найдены проблемы', 'найдено проблем'])}.`,
+          t('app.toastFound', { count: plural(result.issues.length, 'noun.problemFound') }),
         );
       }
       return true;
     },
-    [notify, resetAi],
+    [lang, notify, plural, resetAi, t],
   );
 
   const handleFile = useCallback(
     async (file: File) => {
       const textLike = /\.(log|txt)$/i.test(file.name) || file.type === 'text/plain';
       if (!textLike) {
-        notify('error', 'Неподдерживаемый файл. Выберите latest.log или краш-репорт с расширением .log или .txt.');
+        notify('error', t('app.toastUnsupportedFile'));
         return;
       }
       if (file.size > MAX_LOG_BYTES) {
-        notify('error', 'Файл больше 8 МБ. Уменьшите лог или выберите файл до 8 МБ.');
+        notify('error', t('app.toastTooBig'));
         return;
       }
       const showBusy = file.size > 256 * 1024;
@@ -247,12 +267,12 @@ export default function App() {
         const text = await file.text();
         loadLog(text, file.name, file.size);
       } catch {
-        notify('error', 'Не удалось прочитать файл. Возможно, он занят другой программой.');
+        notify('error', t('app.toastReadFailed'));
       } finally {
         if (showBusy) setFileBusy(false);
       }
     },
-    [loadLog, notify],
+    [loadLog, notify, t],
   );
 
   const openFilePicker = useCallback(() => {
@@ -281,7 +301,7 @@ export default function App() {
         setPendingAi(true);
         setPage('settings');
         setTab('local');
-        notify('info', 'Добавьте API-ключ и сохраните настройки — ИИ-разбор запустится автоматически.');
+        notify('info', t('app.toastAiNeedKey'));
         return;
       }
 
@@ -291,7 +311,7 @@ export default function App() {
       const runId = aiRunIdRef.current + 1;
       aiRunIdRef.current = runId;
 
-      const built = buildAiMessages(targetAnalysis, currentSettings.aiContextChars);
+      const built = buildAiMessages(targetAnalysis, currentSettings.aiContextChars, currentSettings.language);
       setTab('ai');
       setPage('analysis');
       setAi({
@@ -309,6 +329,7 @@ export default function App() {
             apiKey: connection.apiKey,
             model: connection.model,
             messages: built.messages,
+            lang: currentSettings.language,
           },
           {
             signal: controller.signal,
@@ -325,7 +346,7 @@ export default function App() {
             return {
               ...prev,
               status: 'error',
-              error: 'Модель вернула пустой ответ. Попробуйте другую модель или повторите запрос.',
+              error: translateMessage(currentSettings.language, 'app.aiEmptyAnswer'),
               finishedAt: Date.now(),
             };
           }
@@ -343,7 +364,7 @@ export default function App() {
         const message =
           error instanceof Error && error.message
             ? error.message
-            : 'Не удалось получить ответ от ИИ. Проверьте подключение и попробуйте ещё раз.';
+            : translateMessage(currentSettings.language, 'app.aiGenericError');
         setAi((prev) => ({ ...prev, status: 'error', error: message, finishedAt: Date.now() }));
       } finally {
         if (aiRunIdRef.current === runId && aiAbortRef.current === controller) {
@@ -351,7 +372,7 @@ export default function App() {
         }
       }
     },
-    [notify],
+    [notify, t],
   );
 
   const stopAi = useCallback(() => {
@@ -373,7 +394,7 @@ export default function App() {
     if (!isAiConfigured(settings)) {
       setPendingAi(true);
       setPage('settings');
-      notify('info', 'Добавьте API-ключ и сохраните настройки — ИИ-разбор запустится автоматически.');
+      notify('info', t('app.toastAiNeedKey'));
       return;
     }
     void runAi(analysis, settings);
@@ -383,7 +404,7 @@ export default function App() {
     setPendingAi(Boolean(analysis));
     setPage('settings');
     if (analysis) {
-      notify('info', 'Настройте ИИ и сохраните настройки — разбор запустится автоматически.');
+      notify('info', t('app.toastAiConfigure'));
     }
   };
 
@@ -404,16 +425,26 @@ export default function App() {
     });
   };
 
+  const handleLanguageChange = (language: Language) => {
+    setSettings((prev) => {
+      if (prev.language === language) return prev;
+      const next = { ...prev, language };
+      saveSettingsToStorage(next);
+      return next;
+    });
+  };
+
   const handleSaveSettings = (next: Settings) => {
     const shouldRunAi = pendingAi && Boolean(analysis) && isAiConfigured(next);
+    const nextI18n = createI18n(next.language);
     setSettings(next);
     saveSettingsToStorage(next);
     setPendingAi(false);
     if (shouldRunAi && analysis) {
-      notify('success', 'Настройки сохранены. Запускаю ИИ-разбор…');
+      notify('success', nextI18n.t('app.toastSettingsSavedRun'));
       void runAi(analysis, next);
     } else {
-      notify('success', 'Настройки сохранены.');
+      notify('success', nextI18n.t('app.toastSettingsSaved'));
     }
   };
 
@@ -423,41 +454,41 @@ export default function App() {
 
   const improveLabel =
     ai.status === 'streaming'
-      ? 'ИИ анализирует…'
+      ? t('app.improveStreaming')
       : ai.status === 'done'
-        ? 'Повторить ИИ-разбор'
+        ? t('app.improveDone')
         : ai.status === 'error'
-          ? 'Попробовать ИИ снова'
+          ? t('app.improveError')
           : ai.status === 'stopped'
-            ? 'Запустить ИИ-разбор'
-            : 'Улучшить с ИИ';
+            ? t('app.improveStopped')
+            : t('app.improveIdle');
 
   const aiTabBadge = (() => {
     if (!analysis) return null;
     if (ai.status === 'streaming') {
       return (
-        <span className="tab-badge is-streaming" aria-label="Идёт генерация">
+        <span className="tab-badge is-streaming" aria-label={t('app.aiBadgeStreaming')}>
           <LoaderCircle size={12} className="spin" aria-hidden="true" />
         </span>
       );
     }
     if (ai.status === 'done') {
       return (
-        <span className="tab-badge is-done" aria-label="Разбор готов">
+        <span className="tab-badge is-done" aria-label={t('app.aiBadgeDone')}>
           <CircleCheck size={12} aria-hidden="true" />
         </span>
       );
     }
     if (ai.status === 'error') {
       return (
-        <span className="tab-badge is-error" aria-label="Ошибка ИИ">
+        <span className="tab-badge is-error" aria-label={t('app.aiBadgeError')}>
           <CircleAlert size={12} aria-hidden="true" />
         </span>
       );
     }
     if (ai.status === 'stopped') {
       return (
-        <span className="tab-badge is-stopped" aria-label="Генерация остановлена">
+        <span className="tab-badge is-stopped" aria-label={t('app.aiBadgeStopped')}>
           <Square size={10} aria-hidden="true" />
         </span>
       );
@@ -500,215 +531,222 @@ export default function App() {
   const openRaw = (line: number | null) => setModal({ type: 'raw', line, nonce: Date.now() });
 
   return (
-    <div className="app-shell">
-      <a className="skip-link" href="#main-content">
-        Перейти к содержимому
-      </a>
+    <I18nProvider lang={lang}>
+      <div className="app-shell">
+        <a className="skip-link" href="#main-content">
+          {t('app.skipLink')}
+        </a>
 
-      <Sidebar
-        page={page}
-        onNavigate={handleNavigate}
-        issueCount={analysis ? analysis.issues.length : null}
-        aiConfigured={isAiConfigured(settings)}
-      />
+        <Sidebar
+          page={page}
+          onNavigate={handleNavigate}
+          issueCount={analysis ? analysis.issues.length : null}
+          aiConfigured={isAiConfigured(settings)}
+        />
 
-      <div
-        className={`main-wrap page-${page}`}
-        onDragEnter={handleDragEnter}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-      >
-        <main className="main" id="main-content" tabIndex={-1}>
-          {page === 'settings' ? (
-            <SettingsPage
-              settings={settings}
-              systemDark={systemDark}
-              pendingAi={pendingAi}
-              onSave={handleSaveSettings}
-              onThemeChange={handleThemeChange}
-              onNotify={notify}
-            />
-          ) : analysis ? (
-            <div className="analysis-page" data-testid="analysis-page">
-              <header className="analysis-head">
-                <div className="analysis-head-main">
-                  <span className="eyebrow">
-                    <Activity size={14} aria-hidden="true" />
-                    Результат анализа
-                  </span>
-                  <h1 className="analysis-title" title={analysis.fileName}>
-                    {shortenFileName(analysis.fileName, 64)}
-                  </h1>
-                  <div className="file-meta">
-                    <span className="meta-item">
-                      <HardDrive size={14} aria-hidden="true" />
-                      {formatBytes(analysis.fileSize)}
+        <div
+          className={`main-wrap page-${page}`}
+          onDragEnter={handleDragEnter}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
+          <main className="main" id="main-content" tabIndex={-1}>
+            {page === 'settings' ? (
+              <SettingsPage
+                settings={settings}
+                systemDark={systemDark}
+                pendingAi={pendingAi}
+                onSave={handleSaveSettings}
+                onThemeChange={handleThemeChange}
+                onLanguageChange={handleLanguageChange}
+                onNotify={notify}
+              />
+            ) : analysis ? (
+              <div className="analysis-page" data-testid="analysis-page">
+                <header className="analysis-head">
+                  <div className="analysis-head-main">
+                    <span className="eyebrow">
+                      <Activity size={14} aria-hidden="true" />
+                      {t('app.analysisResult')}
                     </span>
-                    <span className="meta-item">
-                      <FileText size={14} aria-hidden="true" />
-                      {pluralize(analysis.stats.totalLines, ['строка', 'строки', 'строк'])}
-                    </span>
-                    <span className="meta-item">
-                      <Clock size={14} aria-hidden="true" />
-                      {formatDateTime(analysis.analyzedAt)}
-                    </span>
+                    <h1 className="analysis-title" title={analysis.fileName}>
+                      {shortenFileName(analysis.fileName, 64)}
+                    </h1>
+                    <div className="file-meta">
+                      <span className="meta-item">
+                        <HardDrive size={14} aria-hidden="true" />
+                        {bytes(analysis.fileSize)}
+                      </span>
+                      <span className="meta-item">
+                        <FileText size={14} aria-hidden="true" />
+                        {plural(analysis.stats.totalLines, 'noun.line')}
+                      </span>
+                      <span className="meta-item">
+                        <Clock size={14} aria-hidden="true" />
+                        {dateTime(analysis.analyzedAt)}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="analysis-actions">
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => openRaw(null)}
+                      data-testid="open-raw-log"
+                    >
+                      <FileCode2 size={17} aria-hidden="true" />
+                      {t('app.rawLog')}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={openFilePicker}
+                      data-testid="pick-another"
+                    >
+                      <Upload size={16} aria-hidden="true" />
+                      {t('app.anotherLog')}
+                    </button>
+                  </div>
+                </header>
+
+                <Overview
+                  analysis={analysis}
+                  onImprove={handleImprove}
+                  improveLabel={improveLabel}
+                  aiStreaming={ai.status === 'streaming'}
+                />
+
+                <div className="tabs-row">
+                  <div className="tabs" role="tablist" aria-label={t('app.tabsAria')}>
+                    <button
+                      type="button"
+                      role="tab"
+                      id="tab-local"
+                      aria-selected={tab === 'local'}
+                      aria-controls="panel-local"
+                      className={`tab${tab === 'local' ? ' is-active' : ''}`}
+                      onClick={() => setTab('local')}
+                      data-testid="tab-local"
+                    >
+                      <ListChecks size={17} aria-hidden="true" />
+                      {t('app.tabLocal')}
+                      <span className="tab-count">{n(analysis.issues.length)}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      id="tab-ai"
+                      aria-selected={tab === 'ai'}
+                      aria-controls="panel-ai"
+                      className={`tab${tab === 'ai' ? ' is-active' : ''}`}
+                      onClick={() => setTab('ai')}
+                      data-testid="tab-ai"
+                    >
+                      <Sparkles size={17} aria-hidden="true" />
+                      {t('app.tabAi')}
+                      {aiTabBadge}
+                    </button>
                   </div>
                 </div>
-                <div className="analysis-actions">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => openRaw(null)}
-                    data-testid="open-raw-log"
-                  >
-                    <FileCode2 size={17} aria-hidden="true" />
-                    Исходный лог
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={openFilePicker}
-                    data-testid="pick-another"
-                  >
-                    <Upload size={16} aria-hidden="true" />
-                    Другой лог
-                  </button>
-                </div>
-              </header>
 
-              <Overview
-                analysis={analysis}
-                onImprove={handleImprove}
-                improveLabel={improveLabel}
-                aiStreaming={ai.status === 'streaming'}
-              />
-
-              <div className="tabs-row">
-                <div className="tabs" role="tablist" aria-label="Способ разбора">
-                  <button
-                    type="button"
-                    role="tab"
-                    id="tab-local"
-                    aria-selected={tab === 'local'}
-                    aria-controls="panel-local"
-                    className={`tab${tab === 'local' ? ' is-active' : ''}`}
-                    onClick={() => setTab('local')}
-                    data-testid="tab-local"
-                  >
-                    <ListChecks size={17} aria-hidden="true" />
-                    Локальный разбор
-                    <span className="tab-count">{analysis.issues.length}</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    id="tab-ai"
-                    aria-selected={tab === 'ai'}
-                    aria-controls="panel-ai"
-                    className={`tab${tab === 'ai' ? ' is-active' : ''}`}
-                    onClick={() => setTab('ai')}
-                    data-testid="tab-ai"
-                  >
-                    <Sparkles size={17} aria-hidden="true" />
-                    ИИ-разбор
-                    {aiTabBadge}
-                  </button>
-                </div>
-              </div>
-
-              {tab === 'local' ? (
-                <div className="local-panel" id="panel-local" role="tabpanel" aria-labelledby="tab-local">
-                  {analysis.issues.length > 0 && selectedIssue ? (
-                    <div className="issues-layout">
-                      <IssueList
-                        issues={analysis.issues}
-                        selectedId={selectedIssue.id}
-                        onSelect={setSelectedIssueId}
+                {tab === 'local' ? (
+                  <div className="local-panel" id="panel-local" role="tabpanel" aria-labelledby="tab-local">
+                    {analysis.issues.length > 0 && selectedIssue ? (
+                      <div className="issues-layout">
+                        <IssueList
+                          issues={analysis.issues}
+                          selectedId={selectedIssue.id}
+                          onSelect={setSelectedIssueId}
+                        />
+                        <IssueDetail
+                          key={`${analysis.id}-${selectedIssue.id}`}
+                          issue={selectedIssue}
+                          onOpenRaw={(line) => openRaw(line)}
+                        />
+                      </div>
+                    ) : (
+                      <CleanPanel
+                        analysis={analysis}
+                        onImprove={handleImprove}
+                        onOpenRaw={() => openRaw(null)}
                       />
-                      <IssueDetail
-                        key={`${analysis.id}-${selectedIssue.id}`}
-                        issue={selectedIssue}
-                        onOpenRaw={(line) => openRaw(line)}
-                      />
-                    </div>
-                  ) : (
-                    <CleanPanel
+                    )}
+                  </div>
+                ) : (
+                  <div className="ai-panel" id="panel-ai" role="tabpanel" aria-labelledby="tab-ai">
+                    <AiPanel
                       analysis={analysis}
-                      onImprove={handleImprove}
-                      onOpenRaw={() => openRaw(null)}
+                      ai={ai}
+                      settings={settings}
+                      onRun={handleImprove}
+                      onStop={stopAi}
+                      onOpenSettings={handleOpenAiSettings}
+                      onNotify={notify}
                     />
-                  )}
-                </div>
-              ) : (
-                <div className="ai-panel" id="panel-ai" role="tabpanel" aria-labelledby="tab-ai">
-                  <AiPanel
-                    analysis={analysis}
-                    ai={ai}
-                    settings={settings}
-                    onRun={handleImprove}
-                    onStop={stopAi}
-                    onOpenSettings={handleOpenAiSettings}
-                    onNotify={notify}
-                  />
-                </div>
-              )}
-            </div>
-          ) : (
-            <EmptyState onPickFile={openFilePicker} onOpenPaste={() => setModal({ type: 'paste' })} onExample={handleExample} />
-          )}
-        </main>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <EmptyState onPickFile={openFilePicker} onOpenPaste={() => setModal({ type: 'paste' })} onExample={handleExample} />
+            )}
+          </main>
 
-        {dragActive && page === 'analysis' ? (
-          <div className="drop-overlay" role="status" aria-live="assertive">
-            <div className="drop-overlay-card">
-              <span className="drop-overlay-icon" aria-hidden="true">
-                <Upload size={30} />
-              </span>
-              <strong>Отпустите, чтобы проанализировать лог</strong>
-              <span>Файл обработается локально в приложении</span>
-            </div>
-          </div>
-        ) : null}
-
-        {fileBusy ? (
-          <div className="busy-overlay" role="status" aria-live="polite">
-            <div className="busy-card">
-              <LoaderCircle size={24} className="spin" aria-hidden="true" />
-              <div>
-                <strong>Читаю и анализирую лог…</strong>
-                <span>Большие файлы могут обрабатываться несколько секунд.</span>
+          {dragActive && page === 'analysis' ? (
+            <div className="drop-overlay" role="status" aria-live="assertive">
+              <div className="drop-overlay-card">
+                <span className="drop-overlay-icon" aria-hidden="true">
+                  <Upload size={30} />
+                </span>
+                <strong>{t('app.dropOverlayTitle')}</strong>
+                <span>{t('app.dropOverlaySub')}</span>
               </div>
             </div>
-          </div>
-        ) : null}
-      </div>
+          ) : null}
 
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".log,.txt,text/plain"
-        className="sr-only"
-        tabIndex={-1}
-        aria-hidden="true"
-        onChange={handleFileInputChange}
-        data-testid="file-input"
-      />
+          {fileBusy ? (
+            <div className="busy-overlay" role="status" aria-live="polite">
+              <div className="busy-card">
+                <LoaderCircle size={24} className="spin" aria-hidden="true" />
+                <div>
+                  <strong>{t('app.busyTitle')}</strong>
+                  <span>{t('app.busySub')}</span>
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </div>
 
-      {modal?.type === 'paste' ? (
-        <PasteModal onClose={() => setModal(null)} onAnalyze={handlePasteAnalyze} />
-      ) : null}
-
-      {modal?.type === 'raw' && analysis ? (
-        <RawLogModal
-          key={`${analysis.id}-${modal.line ?? 'top'}-${modal.nonce}`}
-          analysis={analysis}
-          highlightLine={modal.line}
-          onClose={() => setModal(null)}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".log,.txt,text/plain"
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={handleFileInputChange}
+          data-testid="file-input"
         />
-      ) : null}
 
-      <Toasts items={toasts} onDismiss={dismissToast} />
-    </div>
+        {modal?.type === 'paste' ? (
+          <PasteModal onClose={() => setModal(null)} onAnalyze={handlePasteAnalyze} />
+        ) : null}
+
+        {modal?.type === 'raw' && analysis ? (
+          <RawLogModal
+            key={`${analysis.id}-${modal.line ?? 'top'}-${modal.nonce}`}
+            analysis={analysis}
+            highlightLine={modal.line}
+            onClose={() => setModal(null)}
+          />
+        ) : null}
+
+        <Toasts items={toasts} onDismiss={dismissToast} />
+      </div>
+    </I18nProvider>
   );
+}
+
+function translateMessage(lang: Language, key: 'app.aiEmptyAnswer' | 'app.aiGenericError'): string {
+  return createI18n(lang).t(key);
 }

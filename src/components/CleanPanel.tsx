@@ -1,6 +1,6 @@
 import { FileCode2, ShieldCheck, Sparkles } from 'lucide-react';
+import { useI18n } from '../i18n';
 import { getRuleCount } from '../lib/analyzer';
-import { formatNumber, pluralize } from '../lib/format';
 import type { LogAnalysis } from '../types';
 
 interface CleanPanelProps {
@@ -10,45 +10,42 @@ interface CleanPanelProps {
 }
 
 export function CleanPanel({ analysis, onImprove, onOpenRaw }: CleanPanelProps) {
+  const { t, n, plural } = useI18n();
   const { stats } = analysis;
+  const timeLabel =
+    stats.analyzedInMs < 1 ? t('overview.lessThanMs') : `${n(Math.round(stats.analyzedInMs))} ${t('common.ms')}`;
   return (
     <section className="clean-card card" aria-labelledby="clean-title" data-testid="clean-panel">
       <div className="clean-icon" aria-hidden="true">
         <ShieldCheck size={36} />
       </div>
       <h2 className="clean-title" id="clean-title">
-        Проблем не найдено
+        {t('clean.title')}
       </h2>
-      <p className="clean-text">
-        Локальный движок не нашёл в этом логе ошибок и предупреждений, которым соответствуют его {getRuleCount()} шаблонов. Если игра
-        всё равно не запускается или ведёт себя странно, проверьте, тот ли это файл, или попросите ИИ посмотреть на лог
-        целиком.
-      </p>
+      <p className="clean-text">{t('clean.text', { count: n(getRuleCount()) })}</p>
       <div className="clean-stats">
         <div className="clean-stat">
-          <span>Строк в логе</span>
-          <strong>{formatNumber(stats.totalLines)}</strong>
+          <span>{t('clean.lines')}</span>
+          <strong>{n(stats.totalLines)}</strong>
         </div>
         <div className="clean-stat">
-          <span>Ошибок и предупреждений</span>
-          <strong>0</strong>
+          <span>{t('clean.errors')}</span>
+          <strong>{n(0)}</strong>
         </div>
         <div className="clean-stat">
-          <span>Время анализа</span>
-          <strong>{stats.analyzedInMs < 1 ? '< 1 мс' : `${Math.round(stats.analyzedInMs)} мс`}</strong>
+          <span>{t('clean.time')}</span>
+          <strong>{timeLabel}</strong>
         </div>
       </div>
-      <p className="clean-note">
-        Проверено {pluralize(stats.totalLines, ['строка', 'строки', 'строк'])} · оценка состояния 100 из 100
-      </p>
+      <p className="clean-note">{t('clean.note', { lines: plural(stats.totalLines, 'noun.line') })}</p>
       <div className="clean-actions">
         <button type="button" className="btn btn-ai" onClick={onImprove}>
           <Sparkles size={17} aria-hidden="true" />
-          Улучшить с ИИ
+          {t('app.improveIdle')}
         </button>
         <button type="button" className="btn btn-secondary" onClick={onOpenRaw}>
           <FileCode2 size={17} aria-hidden="true" />
-          Открыть исходный лог
+          {t('clean.openRaw')}
         </button>
       </div>
     </section>
