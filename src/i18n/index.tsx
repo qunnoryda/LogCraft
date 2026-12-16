@@ -79,7 +79,7 @@ export function createI18n(lang: Language): I18n {
   };
 }
 
-const I18nContext = createContext<I18n>(createI18n('ru'));
+const I18nContext = createContext<I18n>(createI18n('en'));
 
 export function I18nProvider({ lang, children }: { lang: Language; children: ReactNode }) {
   const value = useMemo(() => createI18n(lang), [lang]);

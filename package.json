@@ -25,6 +25,7 @@
     "app": "tauri dev --no-watch",
     "build:app": "npm run build && tauri build --no-bundle && node scripts/publish-exe.mjs",
     "build:app:rust": "tauri build --no-bundle && node scripts/publish-exe.mjs",
+    "build:installer": "npm run build && tauri build --bundles nsis --config src-tauri/tauri.installer.conf.json && node scripts/publish-exe.mjs && node scripts/publish-installer.mjs",
     "serve:web": "node scripts/start.mjs",
     "server": "node server.mjs",
     "icon": "node scripts/make-icon.mjs",

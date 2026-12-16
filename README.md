@@ -36,6 +36,8 @@ LogCraft — настольная программа для разбора `late
 
 В папке `release` после сборки появляется готовая переносимая программа **`LogCraft.exe`** (Windows 10/11, 64 бита, около 4 МБ). Скачать готовый exe можно также в разделе **Releases** репозитория.
 
+Для обычной установки предусмотрен отдельный установщик **`LogCraft-Setup-1.0.0.exe`** (собирается командой `npm run build:installer`): мастер установки создаёт ярлыки в меню «Пуск» и на рабочем столе, устанавливает приложение для текущего пользователя без прав администратора и добавляет средство удаления. Язык мастера выбирается по языку системы (английский, русский или упрощённый китайский).
+
 - **Нативный движок вместо Electron.** Приложение собрано на Tauri: окно и сетевые запросы обслуживает компактный нативный процесс на Rust, а интерфейс отображается системным WebView2 (Microsoft Edge WebView2 Runtime уже входит в Windows 11 и актуальную Windows 10). Поэтому exe занимает единицы мегабайт и быстро запускается.
 - **Ничего устанавливать не нужно** — просто запустите `release\LogCraft.exe` двойным щелчком (или `start.bat` в корне проекта).
 - **Никаких серверов и портов** приложение не запускает: интерфейс, шрифты и правила анализа встроены внутрь exe, а запросы к ИИ нативный процесс выполняет напрямую к выбранному провайдеру.
@@ -101,6 +103,7 @@ npm run build:app    # собрать release\LogCraft.exe
 | `npm run build` | Проверка типов TypeScript и production-сборка интерфейса в `dist/` |
 | `npm run build:app` | Собирает интерфейс, компилирует Rust-релиз и кладёт `release\LogCraft.exe` |
 | `npm run build:app:rust` | То же без пересборки интерфейса (только Rust + копирование exe) |
+| `npm run build:installer` | Собирает интерфейс, установщик NSIS `release\LogCraft-Setup-1.0.0.exe` и обновляет переносимый `release\LogCraft.exe` |
 | `npm run icon` | Перерисовывает иконки `build/` и `src-tauri/icons/` из встроенного SVG |
 | `npm run dev` | Dev-сервер Vite для разработки интерфейса в браузере |
 | `npm run serve:web` | Необязательный браузерный режим: локальный сервер на `127.0.0.1:4317` |
@@ -124,10 +127,12 @@ npm run build:app    # собрать release\LogCraft.exe
 ```text
 ├─ start.bat                 запуск release\LogCraft.exe (или сборка и запуск из исходников)
 ├─ release/
-│  └─ LogCraft.exe           готовая переносимая программа (создаётся npm run build:app)
+│  ├─ LogCraft.exe           готовая переносимая программа (создаётся npm run build:app)
+│  └─ LogCraft-Setup-1.0.0.exe  установщик для Windows (создаётся npm run build:installer)
 ├─ src-tauri/                нативная настольная оболочка (Tauri 2, Rust)
 │  ├─ Cargo.toml             зависимости и профиль релизной сборки
 │  ├─ tauri.conf.json        окно, CSP, встроенный интерфейс dist/, иконки
+│  ├─ tauri.installer.conf.json  настройки установщика NSIS
 │  ├─ build.rs               встраивание ресурсов и иконки в exe
 │  ├─ capabilities/          разрешения окна main
 │  ├─ icons/                 иконки приложения
@@ -140,6 +145,7 @@ npm run build:app    # собрать release\LogCraft.exe
 ├─ scripts/
 │  ├─ start.mjs              запуск браузерной версии (serve:web)
 │  ├─ publish-exe.mjs        копирование собранного exe в release/LogCraft.exe
+│  ├─ publish-installer.mjs  копирование установщика в release/LogCraft-Setup-1.0.0.exe
 │  └─ make-icon.mjs          генерация иконок из SVG
 ├─ build/                    иконки для сборки (icon.ico, icon.png)
 ├─ docs/screenshots/         снимки экранов для README

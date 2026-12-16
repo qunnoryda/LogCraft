@@ -68,7 +68,7 @@ export function createDefaultSettings(): Settings {
   return {
     version: 1,
     theme: 'dark',
-    language: 'ru',
+    language: 'en',
     provider: 'openai',
     connections: createDefaultConnections(),
     aiContextChars: 60_000,
